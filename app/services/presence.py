@@ -67,7 +67,8 @@ async def day_report(d: date | None = None) -> list[dict]:
                 "present_min": round(present), "absent_min": round(absent), "absences": len(cases),
                 "unexplained": unexplained, "longest_absence_min": round(longest),
                 "present_pct": round(100 * present / work_min) if work_min else None,
-                "now": "joyida" if last_state == "desk_present" else ("yo'q" if last_state else "kelmagan"),
+                "now": "yo'q" if any(c.ended_at is None for c in cases) else
+                       "joyida" if last_state == "desk_present" else ("yo'q" if last_state else "kelmagan"),
             })
     return sorted(out, key=lambda x: (x["present_pct"] is None, x["present_pct"] or 0))
 
