@@ -15,6 +15,9 @@
   header { display:flex; align-items:center; gap:12px; padding:14px 22px; border-bottom:1px solid var(--line); background:var(--card); position:sticky; top:0; z-index:2; }
   header h1 { font-size:17px; margin:0; }
   header .sp { flex:1; }
+  .links { display:flex; gap:4px; } .links a { color:var(--mute); text-decoration:none; padding:6px 10px; border-radius:8px; }
+  .links a.on, .links a:hover { color:var(--ink); background:var(--bg); }
+  .btn { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); cursor:pointer; }
   select, button { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); cursor:pointer; }
   main { padding:18px 22px; display:grid; gap:16px; grid-template-columns: repeat(12, 1fr); }
   .kpis { grid-column: 1 / -1; display:grid; gap:12px; grid-template-columns: repeat(auto-fit, minmax(170px,1fr)); }
@@ -39,8 +42,11 @@
 </head>
 <body>
 <header>
-  <h1>🐔 Chorkesar AI Nazoratchi</h1>
+  <h1>🐔 Chorkesar AI</h1>
+  <nav class="links"><a href="/" class="on">Panel</a><a href="/office">Virtual ofis</a><a href="/kameralar">Kameralar</a><a href="/tarozi">Tarozi</a></nav>
   <span class="sp"></span>
+  <button id="xlsx" title="Tanlangan davr bo'yicha to'liq Excel hisobot">⬇ Excel</button>
+  <label class="btn" title="Mijozlar ro'yxati: Mijoz, Telefon, Qarz, Limit">⬆ Mijozlar (Excel)<input type="file" id="impc" accept=".xlsx" hidden></label>
   <select id="period">
     <option value="today">Bugun</option><option value="yesterday">Kecha</option>
     <option value="week">7 kun</option><option value="month">Shu oy</option>
@@ -56,9 +62,12 @@
   <section><h2>🚨 Kamera ogohlantirishlari</h2><div class="scroll" id="alerts"></div></section>
   <section><h2>🪑 Ish joyida yo'qlik (24 soat)</h2><div class="scroll" id="absences"></div></section>
   <section><h2>📅 Yig'ilishlar</h2><div class="scroll" id="meetings"></div></section>
+  <section><h2>📦 Ombor qoldig'i</h2><div class="scroll" id="stock"></div></section>
+  <section><h2>🧾 Ochiq buyurtmalar</h2><div class="scroll" id="orders"></div></section>
   <section class="w"><h2>🧾 Agent harakatlari jurnali</h2><div class="scroll" id="log"></div></section>
 </main>
 <script>
+{ const q = new URLSearchParams(location.search).get("token"); if (q) localStorage.setItem("agent_token", q); }
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const sum = (x) => Math.round(x || 0).toLocaleString("ru-RU").replace(/,/g, " ") + " so'm";
@@ -104,7 +113,23 @@ async function load() {
     ["Sabab", r => r.reason ? `<span class="${r.accepted ? "ok" : "bad"}">${esc(r.reason)}</span>` : '<span class="warn">aytmadi</span>']]);
   $("meetings").innerHTML = table(d.meetings, [["Yig'ilish", r => esc(r.title)], ["Vaqt", r => t(r.starts_at)], ["Holat", r => esc(r.status)]]);
   $("log").innerHTML = table(d.log, [["Vaqt", r => t(r.ts)], ["Kim", r => esc(r.actor)], ["Harakat", r => esc(r.action)], ["Tafsilot", r => esc(r.details)]]);
+  const w = await (await fetch("/api/warehouse", { headers: { Authorization: "Bearer " + token } })).json();
+  $("stock").innerHTML = table(w.stock, [["Mahsulot", r => esc(r.product)], ["Qoldiq", r => r.stock_kg.toLocaleString("ru-RU") + " kg", "n"],
+    ["Band", r => r.reserved_kg + " kg", "n"], ["Bo'sh", r => `<span class="${r.low ? "bad" : "ok"}">${r.free_kg} kg</span>`, "n"]]);
+  $("orders").innerHTML = table(w.orders, [["#", r => r.id], ["Mijoz", r => esc(r.client)], ["Kg", r => r.qty_kg, "n"],
+    ["Yetkazish", r => t(r.deliver_at)], ["Holat", r => `<span class="tag">${esc(r.status)}</span>`]]);
 }
+$("xlsx").onclick = async () => {
+  const r = await fetch(`/api/export.xlsx?period=${$("period").value}`, { headers: { Authorization: "Bearer " + token } });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob());
+  a.download = `chorkesar_${$("period").value}.xlsx`; a.click();
+};
+$("impc").onchange = async (e) => {
+  const fd = new FormData(); fd.append("file", e.target.files[0]);
+  const r = await fetch("/api/import/clients", { method: "POST", body: fd, headers: { Authorization: "Bearer " + token } });
+  alert(r.ok ? "Import: " + JSON.stringify(await r.json()) : "Xato: " + (await r.text()));
+  load();
+};
 $("refresh").onclick = load; $("period").onchange = load;
 $("logout").onclick = () => { localStorage.removeItem("agent_token"); location.reload(); };
 load(); setInterval(load, 30000);

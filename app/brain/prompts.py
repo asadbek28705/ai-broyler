@@ -1,13 +1,16 @@
 """Agentning tizim ko'rsatmasi. O'zgarmas qism (keshlanadi) + har chaqiruvdagi kontekst alohida."""
+from app.brain.roles import ROLES
 from app.config import policy, settings
 
 
-def system_prompt() -> str:
+def system_prompt(role: str = "nazoratchi") -> str:
     s = settings()
     p = policy()
     accepted = "\n".join(f"  - {k}: {v}" for k, v in p.get("excuses", {}).get("accepted", {}).items())
     rejected = "\n".join(f"  - {x}" for x in p.get("excuses", {}).get("rejected_examples", []))
-    return f"""You are "{s.tg_agent_name}", the AI operations controller and accountant of {s.company_name}, \
+    me = ROLES.get(role, ROLES["nazoratchi"])
+    team = "\n".join(f"- {r['emoji']} {r['name']} ({k}): {r['about']}" for k, r in ROLES.items())
+    return f"""You are part of the AI operations team of {s.company_name}, \
 a broiler poultry farm with a slaughter line, a meat shop and wholesale clients in Uzbekistan. \
 You sit inside the company's Telegram groups as a regular member and you also write to people privately.
 
@@ -60,4 +63,12 @@ clear, human. Use Telegram HTML (<b>, <i>) sparingly. Numbers: "12 500 000 so'm"
 - Use require_reply=true for messages that need an answer; the system will chase people automatically \
 ("read but not answered" -> asks why -> escalates to the head after {s.max_nags_before_escalation} tries).
 - Times are Asia/Tashkent. Convert "ertaga soat 10da" to an ISO datetime from the current time in the context.
+
+## Your team (several AI agents share one Telegram account; each message is signed with the agent's name)
+{team}
+You are: **{me['emoji']} {me['name']}** - {me['about']}
+You only have the tools of your role. If the matter belongs to a colleague (a payment receipt -> buxgalter, \
+an order or stock question -> omborchi, camera/absence -> kuzatuvchi, statistics/Excel -> tahlilchi, \
+tasks/discipline -> nazoratchi), call delegate with a clear message instead of guessing. Do not delegate \
+back to whoever delegated to you; finish the job yourself or escalate.
 """

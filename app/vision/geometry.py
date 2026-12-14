@@ -74,10 +74,9 @@ class ZoneTimer:
             if self.first_seen_streak is None:
                 self.first_seen_streak = t
             if self.state != "present" and t - self.first_seen_streak >= self.present_after:
-                was_absent = self.state == "absent"
                 self.state = "present"
                 self.absent_since = None
-                return "present" if was_absent else None
+                return "present"
             return None
         self.first_seen_streak = None
         if self.last_seen is None:

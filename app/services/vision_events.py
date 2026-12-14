@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import select
 
+from app.brain.roles import activity, current_role
 from app.config import policy, settings
 from app.db import now, session
 from app.models import AbsenceCase, CameraEvent, Chat, Employee, ProductMovement
@@ -35,6 +36,14 @@ async def _management_chats() -> list[int]:
 
 async def handle(ev: dict) -> CameraEvent:
     """ev: {camera_id, zone, kind, count, severity, ts, duration_sec, snapshot_path, details}"""
+    token = current_role.set("kuzatuvchi")
+    try:
+        return await _handle(ev)
+    finally:
+        current_role.reset(token)
+
+
+async def _handle(ev: dict) -> CameraEvent:
     ts = datetime.fromisoformat(ev["ts"]) if ev.get("ts") else now()
     async with session() as db:
         emp = None
@@ -49,6 +58,11 @@ async def handle(ev: dict) -> CameraEvent:
         ce_id = ce.id
 
     kind = ev["kind"]
+    if kind != "visitor_in" or ev.get("count", 1) >= 5:
+        desc = {"desk_absent": f"{emp.full_name if emp else ev.get('zone')} joyida yo'q",
+                "desk_present": f"{emp.full_name if emp else ev.get('zone')} joyida",
+                "visitor_in": f"do'konga {ev.get('count')} mijoz kirdi"}.get(kind, ALERT_TITLES.get(kind, kind))
+        await activity("watching" if ev.get("severity", "info") == "info" else "tool", desc)
     if kind == "desk_absent" and emp and _in_work_hours(ts):
         await _on_desk_absent(emp, ts, ev.get("duration_sec") or 0)
     elif kind == "desk_present" and emp:

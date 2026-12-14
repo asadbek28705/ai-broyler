@@ -11,7 +11,8 @@ import anthropic
 from sqlalchemy import select
 
 from app.brain.prompts import system_prompt
-from app.brain.tools import TOOLS, Ctx, execute
+from app.brain.roles import ROLES, activity, current_role, pick_role
+from app.brain.tools import Ctx, execute, tools_for
 from app.config import settings
 from app.db import now, session
 from app.models import (
@@ -33,8 +34,8 @@ def client() -> anthropic.AsyncAnthropic:
     return _client
 
 
-def _tools_payload() -> list[dict]:
-    tools = [dict(t) for t in TOOLS]
+def _tools_payload(role: str) -> list[dict]:
+    tools = [dict(t) for t in tools_for(role)]
     tools[-1] = {**tools[-1], "cache_control": {"type": "ephemeral"}}
     return tools
 
@@ -124,12 +125,29 @@ def _image_block(path: str) -> dict | None:
                                         "data": base64.b64encode(p.read_bytes()).decode()}}
 
 
-async def run(trigger: str, ctx: Ctx) -> list[str]:
+async def run(trigger: str, ctx: Ctx, role: str | None = None) -> list[str]:
     """Bitta hodisani qayta ishlaydi. Agent yuborgan xabarlar ro'yxatini qaytaradi."""
+    role = role if role in ROLES else pick_role(trigger, has_media=bool(ctx.media_path))
+    token = current_role.set(role)
+    await activity("working", trigger.splitlines()[0][:200] if trigger else None, agent=role)
+    try:
+        return await _run(trigger, ctx, role)
+    finally:
+        await activity("idle", None, agent=role)
+        current_role.reset(token)
+
+
+async def _run(trigger: str, ctx: Ctx, role: str) -> list[str]:
     s = settings()
     content: list[dict] = []
     if ctx.media_path and (img := _image_block(ctx.media_path)):
         content.append(img)
+    if ctx.media_path and ctx.media_path.lower().endswith((".xlsx", ".xlsm")):
+        from app.services.excel import preview
+        try:
+            trigger += "\n\nIlova qilingan Excel fayl mazmuni:\n" + preview(ctx.media_path)[:30000]
+        except Exception as e:  # noqa: BLE001
+            trigger += f"\n(Excel faylni o'qib bo'lmadi: {e})"
     content.append({"type": "text", "text": await build_context(ctx, trigger)})
     messages: list[dict] = [{"role": "user", "content": content}]
 
@@ -142,8 +160,8 @@ async def run(trigger: str, ctx: Ctx) -> list[str]:
             resp = await client().beta.messages.create(
                 model=s.llm_model,
                 max_tokens=16000,
-                system=[{"type": "text", "text": system_prompt(), "cache_control": {"type": "ephemeral"}}],
-                tools=_tools_payload(),
+                system=[{"type": "text", "text": system_prompt(role), "cache_control": {"type": "ephemeral"}}],
+                tools=_tools_payload(role),
                 messages=messages,
                 output_config={"effort": s.llm_effort},
                 **extra,
@@ -169,8 +187,31 @@ async def run(trigger: str, ctx: Ctx) -> list[str]:
             break
         results = []
         for u in uses:
-            out, is_err = await execute(ctx, u.name, u.input if isinstance(u.input, dict) else json.loads(u.input))
+            args = u.input if isinstance(u.input, dict) else json.loads(u.input)
+            if u.name not in ("delegate",):
+                await activity("escalating" if u.name == "escalate" else
+                               "meeting" if u.name == "schedule_meeting" else "tool",
+                               _describe(u.name, args), agent=role)
+            out, is_err = await execute(ctx, u.name, args)
             log.info("tool %s(%s) -> %s", u.name, json.dumps(u.input, ensure_ascii=False)[:200], out[:200])
             results.append({"type": "tool_result", "tool_use_id": u.id, "content": out, "is_error": is_err})
         messages.append({"role": "user", "content": results})
     return ctx.sent
+
+
+TOOL_VERBS = {
+    "reply": "javob yozdi", "send_message": "xabar yubordi", "create_task": "topshiriq berdi",
+    "update_task": "topshiriqni yangiladi", "record_payment": "to'lovni yozdi", "record_credit_sale": "qarzga sotuvni yozdi",
+    "escalate": "rahbarga yetkazdi", "schedule_meeting": "yig'ilish belgiladi", "register_excuse": "uzrni ko'rib chiqdi",
+    "get_stats": "statistikani hisobladi", "send_excel_report": "Excel hisobot tayyorladi", "ship_order": "buyurtmani jo'natdi",
+    "create_order": "buyurtma qabul qildi", "stock_levels": "omborni tekshirdi", "camera_events": "kameralarni ko'rdi",
+    "presence_report": "ish joyidagi vaqtni hisobladi", "list_debtors": "qarzdorlarni ko'rdi",
+}
+
+
+def _describe(name: str, args: dict) -> str:
+    verb = TOOL_VERBS.get(name, name)
+    detail = args.get("text") or args.get("title") or args.get("summary") or args.get("message") or ""
+    if "amount" in args:
+        detail = f"{args['amount']:,.0f} so'm".replace(",", " ") + (f" - {detail}" if detail else "")
+    return f"{verb}: {str(detail)[:160]}" if detail else verb

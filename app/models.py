@@ -57,6 +57,7 @@ class OutboundMessage(Base):
     tg_chat_id: Mapped[int] = mapped_column(BigInteger)
     tg_message_id: Mapped[int | None] = mapped_column(BigInteger)
     via: Mapped[str] = mapped_column(String(10), default="userbot")  # userbot | bot
+    agent: Mapped[str | None] = mapped_column(String(20))  # qaysi AI agent yubordi (nazoratchi, buxgalter...)
     employee_id: Mapped[int | None] = mapped_column(ForeignKey("employees.id"))
     text: Mapped[str] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(String(30), default="info")  # task, meeting, report, followup, info
@@ -341,3 +342,61 @@ class AuditLog(Base):
     actor: Mapped[str] = mapped_column(String(40))  # agent, scheduler, vision, admin
     action: Mapped[str] = mapped_column(String(60))
     details: Mapped[str | None] = mapped_column(Text)
+
+
+# ---------------------------------------------------------------- Buyurtmalar
+class Order(Base):
+    __tablename__ = "orders"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    product: Mapped[str] = mapped_column(String(100), default="tovuq go'shti")
+    qty_kg: Mapped[float] = mapped_column(Float)
+    price_per_kg: Mapped[float] = mapped_column(Float, default=0)
+    deliver_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # new | confirmed | loading | shipped | delivered | cancelled
+    status: Mapped[str] = mapped_column(String(20), default="new", index=True)
+    shipped_kg: Mapped[float | None] = mapped_column(Float)
+    vehicle: Mapped[str | None] = mapped_column(String(40))
+    document_no: Mapped[str | None] = mapped_column(String(60))
+    note: Mapped[str | None] = mapped_column(Text)
+    reminded: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("employees.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    client: Mapped[Client] = relationship()
+
+
+# ---------------------------------------------------------------- Agentlar faoliyati (virtual ofis)
+class AgentActivity(Base):
+    __tablename__ = "agent_activity"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+    agent: Mapped[str] = mapped_column(String(20), index=True)
+    # working | tool | message | escalating | meeting | idle | watching
+    state: Mapped[str] = mapped_column(String(20))
+    text: Mapped[str | None] = mapped_column(Text)
+    to_agent: Mapped[str | None] = mapped_column(String(20))
+
+
+# ---------------------------------------------------------------- Tarozi
+class Weighing(Base):
+    """Tarozida tortish. Ikki bosqichli: mashina bo'sh (tara) va yuklangan (brutto) -> netto."""
+    __tablename__ = "weighings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+    scale_id: Mapped[str] = mapped_column(String(40), default="tarozi_1")
+    weight_kg: Mapped[float] = mapped_column(Float)
+    # first (birinchi tortish), second (ikkinchi), single (bir martalik, masalan sex tarozisi)
+    stage: Mapped[str] = mapped_column(String(10), default="single")
+    vehicle: Mapped[str | None] = mapped_column(String(40), index=True)
+    photo_path: Mapped[str | None] = mapped_column(String(300))
+    pair_id: Mapped[int | None] = mapped_column(Integer)
+    net_kg: Mapped[float | None] = mapped_column(Float)
+    direction: Mapped[str | None] = mapped_column(String(10))  # out (yuklab chiqdi) | in (tushirdi)
+    product: Mapped[str | None] = mapped_column(String(100))
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id"))
+    movement_id: Mapped[int | None] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(20), default="auto")  # auto | manual | telegram
+    status: Mapped[str] = mapped_column(String(10), default="open")  # open | closed
+    note: Mapped[str | None] = mapped_column(Text)

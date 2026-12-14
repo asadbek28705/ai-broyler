@@ -50,9 +50,12 @@ async def start() -> TelegramClient | None:
         sender = await ev.get_sender()
         chat = await ev.get_chat()
         media_path = None
-        if msg.photo or (msg.document and (msg.file and (msg.file.mime_type or "").startswith("image/"))):
+        mime = (msg.file.mime_type or "") if msg.file else ""
+        is_excel = bool(msg.document and (msg.file.name or "").lower().endswith((".xlsx", ".xlsm")))
+        if msg.photo or (msg.document and mime.startswith("image/")) or is_excel:
             try:
-                media_path = await msg.download_media(file=str(MEDIA_DIR / f"{ev.chat_id}_{msg.id}"))
+                name = f"{ev.chat_id}_{msg.id}" + (".xlsx" if is_excel else "")
+                media_path = await msg.download_media(file=str(MEDIA_DIR / name))
             except Exception:  # noqa: BLE001
                 log.exception("rasm yuklanmadi")
         mentions_agent = bool(msg.mentioned) or (

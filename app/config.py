@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     tg_api_hash: str | None = None
     tg_session: str = str(ROOT / "data" / "agent_userbot")
     tg_agent_name: str = "Nazoratchi"
+    sign_messages: bool = True  # xabar boshida qaysi agent yozgani ("🧮 Buxgalter")
 
     # --- Telegram: rasmiy bot (tugmalar, buyruqlar) ---
     tg_bot_token: str | None = None
@@ -55,6 +56,7 @@ class Settings(BaseSettings):
     snapshots_dir: str = str(ROOT / "data" / "snapshots")
     vision_api_url: str = "http://127.0.0.1:8080"
     yolo_model: str = "yolo11n.pt"
+    live_preview_sec: float = 1.0  # jonli ko'rinish kadrini yuborish oralig'i
 
     @field_validator("tg_api_id", "director_tg_id", "tg_api_hash", "tg_bot_token", "anthropic_api_key",
                      mode="before")

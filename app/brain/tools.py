@@ -29,6 +29,7 @@ class Ctx:
     sender: Employee | None = None
     media_path: str | None = None
     sent: list[str] = field(default_factory=list)
+    depth: int = 0  # agentlararo topshiriq chuqurligi
 
 
 Handler = Callable[[Ctx, dict], Awaitable[Any]]
@@ -566,6 +567,186 @@ async def t_recall(ctx: Ctx, a: dict):
         rows = (await db.execute(select(AgentNote).where(AgentNote.subject.ilike(f"%{a['subject']}%")).order_by(
             AgentNote.created_at.desc()).limit(20))).scalars().all()
     return [{"at": r.created_at.isoformat(), "subject": r.subject, "text": r.text} for r in rows]
+
+
+# =================================================================== Agentlararo
+@tool("delegate",
+      "Ishni boshqa agentga topshirish: nazoratchi (topshiriq, intizom), buxgalter (qarz, to'lov), "
+      "kuzatuvchi (kamera), omborchi (ombor, buyurtma), tahlilchi (statistika, Excel). "
+      "Masalan kuzatuvchi mashina chiqqanini ko'rsa - omborchidan nakladnoyni so'raydi.",
+      {"to": {"type": "string", "enum": ["nazoratchi", "buxgalter", "kuzatuvchi", "omborchi", "tahlilchi"]},
+       "message": {"type": "string", "description": "Hamkasb agentga aniq topshiriq"}},
+      ["to", "message"])
+async def t_delegate(ctx: Ctx, a: dict):
+    from app.brain import agent as agent_mod
+    from app.brain.roles import activity, current_role
+
+    me = current_role.get()
+    if a["to"] == me:
+        return {"error": "O'zingizga topshira olmaysiz"}
+    if ctx.depth >= 2:
+        return {"error": "Topshiriq zanjiri juda uzun - o'zingiz hal qiling yoki escalate qiling"}
+    await activity("message", a["message"], to=a["to"])
+    sub = Ctx(chat_id=ctx.chat_id, reply_to=ctx.reply_to, sender=ctx.sender, media_path=ctx.media_path,
+              depth=ctx.depth + 1)
+    sent = await agent_mod.run(f"Hamkasbingiz {me} agentidan topshiriq: {a['message']}", sub, role=a["to"])
+    ctx.sent.extend(sent)
+    return {"ok": True, "colleague_sent_messages": sent}
+
+
+# =================================================================== Kamera: ish joyida bo'lish
+@tool("presence_report",
+      "Xodimlar bugun (yoki berilgan sanada) qancha vaqt ish joyida bo'lgani: kelgan vaqt, kechikish, "
+      "joyida/yo'q daqiqalar, chiqishlar soni, izohsiz chiqishlar.",
+      {"date": {"type": "string", "description": "YYYY-MM-DD, bo'sh bo'lsa bugun"},
+       "employee_id": {"type": "integer"}})
+async def t_presence(ctx: Ctx, a: dict):
+    from app.services import presence
+    d = datetime.fromisoformat(a["date"]).date() if a.get("date") else None
+    rows = await presence.day_report(d)
+    if a.get("employee_id"):
+        rows = [r for r in rows if r["employee_id"] == a["employee_id"]]
+    return rows
+
+
+# =================================================================== Ombor va buyurtmalar
+@tool("stock_levels", "Ombordagi go'sht/mahsulot qoldig'i (kg), band qilingan va bo'sh qismi, minimumdan kamlari.", {})
+async def t_stock(ctx: Ctx, a: dict):
+    from app.services import warehouse
+    return await warehouse.stock_levels()
+
+
+@tool("create_order", "Mijoz buyurtmasini qabul qilish.",
+      {"client_id": {"type": "integer"}, "qty_kg": {"type": "number"}, "product": {"type": "string"},
+       "price_per_kg": {"type": "number"}, "deliver_at": {"type": "string", "description": "ISO sana-vaqt"},
+       "note": {"type": "string"}},
+      ["client_id", "qty_kg"])
+async def t_create_order(ctx: Ctx, a: dict):
+    from app.services import warehouse
+    o = await warehouse.create_order(a["client_id"], a["qty_kg"], product=a.get("product") or "tovuq go'shti",
+                                     price_per_kg=a.get("price_per_kg") or 0, deliver_at=_dt(a.get("deliver_at")),
+                                     note=a.get("note"), created_by_id=ctx.sender.id if ctx.sender else None)
+    stock = {s["product"]: s for s in await warehouse.stock_levels()}
+    free = stock.get(o.product, {}).get("free_kg")
+    return {"order_id": o.id, "free_stock_kg_after": free,
+            "warning": "Omborda yetarli emas!" if free is not None and free < 0 else None}
+
+
+@tool("update_order", "Buyurtma holatini o'zgartirish (confirmed, loading, delivered, cancelled).",
+      {"order_id": {"type": "integer"},
+       "status": {"type": "string", "enum": ["new", "confirmed", "loading", "delivered", "cancelled"]},
+       "vehicle": {"type": "string", "description": "Yuklayotgan mashina raqami (tarozi shu bilan bog'laydi)"},
+       "note": {"type": "string"}}, ["order_id", "status"])
+async def t_update_order(ctx: Ctx, a: dict):
+    from app.models import Order
+    async with session() as db:
+        o = await db.get(Order, a["order_id"])
+        if not o:
+            return {"error": "topilmadi"}
+        o.status = a["status"]
+        if a.get("vehicle"):
+            from app.services.scale import norm_plate
+            o.vehicle = norm_plate(a["vehicle"])
+        if a.get("note"):
+            o.note = (o.note or "") + f"\n{a['note']}"
+    return {"ok": True}
+
+
+@tool("ship_order",
+      "Buyurtmani jo'natish: ombordan chiqim yoziladi, narx bo'lsa mijozga qarz qo'shiladi va mijoz guruhiga "
+      "'jo'natildi, umumiy qarz ...' xabari ketadi.",
+      {"order_id": {"type": "integer"}, "shipped_kg": {"type": "number"}, "vehicle": {"type": "string"},
+       "document_no": {"type": "string"}, "notify_client": {"type": "boolean"}}, ["order_id"])
+async def t_ship(ctx: Ctx, a: dict):
+    from app.services import warehouse
+    r = await warehouse.ship_order(a["order_id"], a.get("shipped_kg"), vehicle=a.get("vehicle"),
+                                   document_no=a.get("document_no"),
+                                   created_by_id=ctx.sender.id if ctx.sender else None)
+    if a.get("notify_client", True) and r.get("client_chat") and r["client_chat"] != ctx.chat_id:
+        await send(r["client_chat"], r["client_message"])
+        r["client_notified"] = True
+    return r
+
+
+@tool("list_orders", "Buyurtmalar ro'yxati.",
+      {"status": {"type": "string"}, "client_id": {"type": "integer"}, "only_today": {"type": "boolean"}})
+async def t_list_orders(ctx: Ctx, a: dict):
+    from app.models import Order
+    async with session() as db:
+        q = select(Order, Client).join(Client, Order.client_id == Client.id)
+        if a.get("status"):
+            q = q.where(Order.status == a["status"])
+        else:
+            q = q.where(Order.status.in_(["new", "confirmed", "loading"]))
+        if a.get("client_id"):
+            q = q.where(Order.client_id == a["client_id"])
+        if a.get("only_today"):
+            d0 = now().replace(hour=0, minute=0, second=0, microsecond=0)
+            q = q.where(Order.deliver_at >= d0, Order.deliver_at < d0 + timedelta(days=1))
+        rows = (await db.execute(q.order_by(Order.deliver_at).limit(50))).all()
+    return [{"id": o.id, "client": c.name, "product": o.product, "qty_kg": o.qty_kg, "price_per_kg": o.price_per_kg,
+             "deliver_at": o.deliver_at.isoformat() if o.deliver_at else None, "status": o.status} for o, c in rows]
+
+
+# =================================================================== Excel
+@tool("send_excel_report",
+      "To'liq Excel hisobot (umumiy, qarzdorlar, to'lovlar, buyurtmalar, ombor, go'sht harakati, xarajatlar, "
+      "topshiriqlar, ish joyida bo'lish, kamera) tayyorlab chatga yuborish.",
+      {"period": {"type": "string", "enum": ["today", "yesterday", "week", "month"]},
+       "tg_chat_id": {"type": "integer", "description": "Bo'sh bo'lsa - hozirgi chat"}})
+async def t_excel(ctx: Ctx, a: dict):
+    from app.services import excel
+    path = await excel.export_file(a.get("period") or "today")
+    chat = a.get("tg_chat_id") or ctx.chat_id
+    if not chat:
+        return {"file": path}
+    await send(chat, "📎 Excel hisobot", file=path, reply_to=ctx.reply_to if chat == ctx.chat_id else None)
+    ctx.sent.append("[Excel hisobot]")
+    return {"ok": True, "file": path}
+
+
+# =================================================================== Tarozi
+@tool("record_weighing",
+      "Tarozi ko'rsatkichini qo'lda kiritish - xodim tarozi ekranining rasmini yoki raqamini tashlaganda. "
+      "Rasmdagi raqamni diqqat bilan o'qing (kg yoki t). Ikki bosqichli tarozida birinchi va ikkinchi tortish "
+      "avtomatik juftlanadi va netto hisoblanadi.",
+      {"weight_kg": {"type": "number"}, "scale_id": {"type": "string", "description": "Standart: tarozi_1"},
+       "vehicle": {"type": "string", "description": "Mashina davlat raqami"}, "note": {"type": "string"}},
+      ["weight_kg"])
+async def t_record_weighing(ctx: Ctx, a: dict):
+    from app.services import scale
+    return await scale.reading(a.get("scale_id") or "tarozi_1", a["weight_kg"], photo_path=ctx.media_path,
+                               vehicle=a.get("vehicle"), source="telegram", note=a.get("note"))
+
+
+@tool("update_weighing", "Tortishga mashina raqami yoki buyurtmani biriktirish.",
+      {"weighing_id": {"type": "integer"}, "vehicle": {"type": "string"}, "order_id": {"type": "integer"}},
+      ["weighing_id"])
+async def t_update_weighing(ctx: Ctx, a: dict):
+    from app.models import Weighing
+    from app.services.scale import norm_plate
+    async with session() as db:
+        w = await db.get(Weighing, a["weighing_id"])
+        if not w:
+            return {"error": "topilmadi"}
+        if a.get("vehicle"):
+            w.vehicle = norm_plate(a["vehicle"])
+        if a.get("order_id"):
+            w.order_id = a["order_id"]
+    return {"ok": True}
+
+
+@tool("list_weighings", "Oxirgi tarozi tortishlari (brutto, netto, mashina, buyurtma).",
+      {"limit": {"type": "integer"}})
+async def t_list_weighings(ctx: Ctx, a: dict):
+    from app.services import scale
+    return await scale.recent(a.get("limit") or 20)
+
+
+def tools_for(role: str) -> list[dict]:
+    from app.brain.roles import COMMON, ROLES
+    allowed = set(COMMON) | set(ROLES.get(role, {}).get("tools", []))
+    return [t for t in TOOLS if t["name"] in allowed]
 
 
 async def execute(ctx: Ctx, name: str, args: dict) -> tuple[str, bool]:

@@ -11,3 +11,4 @@ pydantic-settings>=2.4
 pyyaml>=6
 httpx>=0.27
 python-multipart
+openpyxl>=3.1

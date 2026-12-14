@@ -60,9 +60,12 @@ async def _send_bot(chat_id: int, text: str, reply_to: int | None, buttons: list
             [InlineKeyboardButton(text=b.text, callback_data=b.data) for b in row] for row in buttons
         ])
     rp = ReplyParameters(message_id=reply_to, allow_sending_without_reply=True) if reply_to else None
-    if file:
+    if file and file.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
         msg = await bot.send_photo(chat_id, FSInputFile(file), caption=text, reply_markup=markup,
                                    reply_parameters=rp)
+    elif file:
+        msg = await bot.send_document(chat_id, FSInputFile(file), caption=text, reply_markup=markup,
+                                      reply_parameters=rp)
     else:
         msg = await bot.send_message(chat_id, text, reply_markup=markup, reply_parameters=rp)
     return msg.message_id
@@ -81,8 +84,18 @@ async def send(
     reply_to: int | None = None,
     file: str | None = None,
     prefer: str = "userbot",
+    agent: str | None = None,
+    sign: bool | None = None,
 ) -> OutboundMessage:
-    """Xabar yuboradi va (kerak bo'lsa) javobni nazorat qilish uchun bazaga yozadi."""
+    """Xabar yuboradi va (kerak bo'lsa) javobni nazorat qilish uchun bazaga yozadi.
+
+    Xabar qaysi agent nomidan ketayotgani boshiga qo'shiladi ("🧮 Buxgalter").
+    """
+    from app.brain.roles import current_role, signature
+
+    agent = agent or current_role.get()
+    if sign if sign is not None else settings().sign_messages:
+        text = f"{signature(agent)}\n{text}"
     via, msg_id = None, None
     try:
         if buttons and clients.bot is not None:
@@ -104,14 +117,14 @@ async def send(
     s = settings()
     async with session() as db:
         om = OutboundMessage(
-            tg_chat_id=chat_id, tg_message_id=msg_id, via=via, employee_id=employee_id, text=text,
+            tg_chat_id=chat_id, tg_message_id=msg_id, via=via, agent=agent, employee_id=employee_id, text=text,
             kind=kind, ref_type=ref_type, ref_id=ref_id, requires_reply=requires_reply,
             next_check_at=(now() + timedelta(minutes=min(s.reply_wait_min, s.unread_wait_min)))
             if requires_reply else None,
             resolved=not requires_reply,
         )
         db.add(om)
-        db.add(AuditLog(actor="agent", action="send", details=f"{chat_id}: {text[:500]}"))
+        db.add(AuditLog(actor=agent, action="send", details=f"{chat_id}: {text[:500]}"))
         await db.flush()
         return om
 

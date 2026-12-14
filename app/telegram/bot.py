@@ -119,11 +119,15 @@ async def on_any(m: Message):
     if clients.userbot is not None and m.chat.type != "private":
         return
     media_path = None
+    d = ROOT / "data" / "media"
+    d.mkdir(parents=True, exist_ok=True)
     if m.photo:
-        d = ROOT / "data" / "media"
-        d.mkdir(parents=True, exist_ok=True)
         media_path = str(d / f"bot_{m.chat.id}_{m.message_id}.jpg")
         await m.bot.download(m.photo[-1], destination=media_path)
+    elif m.document and (m.document.file_name or "").lower().endswith((".xlsx", ".xlsm", ".jpg", ".jpeg", ".png")):
+        ext = "." + m.document.file_name.rsplit(".", 1)[-1].lower()
+        media_path = str(d / f"bot_{m.chat.id}_{m.message_id}{ext}")
+        await m.bot.download(m.document, destination=media_path)
     me = await m.bot.me()
     text = m.text or m.caption
     await handle(Incoming(

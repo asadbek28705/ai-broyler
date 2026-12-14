@@ -25,7 +25,7 @@ def test_line_counter_counts_once_per_direction():
 def test_zone_timer_absent_then_present():
     z = ZoneTimer(absent_after_sec=60, present_after_sec=5)
     assert z.update(True, 0) is None
-    assert z.update(True, 6) is None  # unknown -> present (birinchi marta xabar yo'q)
+    assert z.update(True, 6) == "present"  # ishga keldi
     assert z.update(False, 30) is None
     assert z.update(False, 70) == "absent"
     assert z.update(True, 80) is None

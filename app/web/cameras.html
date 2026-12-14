@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kameralar — Chorkesar AI</title>
+<style>
+  :root { --bg:#0f1218; --card:#171b24; --ink:#e8ebf1; --mute:#8e97a8; --line:#262c38; --ok:#35c46a; --bad:#ef4444; --warn:#f59e0b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  nav { display:flex; gap:6px; align-items:center; padding:12px 20px; border-bottom:1px solid var(--line); background:var(--card); position:sticky; top:0; z-index:5; }
+  nav b { margin-right:14px; } nav a { color:var(--mute); text-decoration:none; padding:6px 10px; border-radius:8px; }
+  nav a.on, nav a:hover { color:var(--ink); background:#232a37; }
+  main { padding:18px 20px; }
+  .grid { display:grid; gap:14px; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); }
+  .cam { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .cam .img { position:relative; aspect-ratio:16/9; background:#000; }
+  .cam img { width:100%; height:100%; object-fit:contain; display:block; }
+  .cam .off { position:absolute; inset:0; display:grid; place-items:center; color:var(--mute); background:rgba(0,0,0,.6); }
+  .cam .off[hidden] { display:none; }
+  .cam .hd { display:flex; justify-content:space-between; padding:8px 12px; font-weight:600; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; padding:0 12px 12px; }
+  .chip { padding:3px 9px; border-radius:99px; font-size:12px; font-weight:600; }
+  .chip.ok { background:rgba(53,196,106,.15); color:var(--ok); } .chip.bad { background:rgba(239,68,68,.15); color:var(--bad); }
+  h2 { font-size:15px; margin:24px 0 10px; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  td, th { padding:8px 10px; border-top:1px solid var(--line); text-align:left; }
+  th { color:var(--mute); font-weight:500; font-size:12px; border-top:none; }
+  td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  .bar { height:8px; background:#2a303c; border-radius:99px; overflow:hidden; min-width:120px; }
+  .bar i { display:block; height:100%; }
+  .empty { color:var(--mute); padding:30px; text-align:center; background:var(--card); border:1px dashed var(--line); border-radius:12px; }
+</style>
+</head>
+<body>
+<nav><b>🐔 Chorkesar AI</b>
+  <a href="/">Panel</a><a href="/office">Virtual ofis</a><a href="/kameralar" class="on">Kameralar</a><a href="/tarozi">Tarozi</a>
+</nav>
+<main>
+  <div class="grid" id="grid"></div>
+  <h2>🪑 Xodimlar bugun qancha vaqt ish joyida</h2>
+  <div id="presence"></div>
+</main>
+<script>
+{ const q = new URLSearchParams(location.search).get("token"); if (q) localStorage.setItem("agent_token", q); }
+const token = localStorage.getItem("agent_token") || (localStorage.setItem("agent_token", prompt("API token:") || ""), localStorage.getItem("agent_token"));
+const H = { Authorization: "Bearer " + token };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const built = new Set();
+
+function tile(c) {
+  const el = document.createElement("div");
+  el.className = "cam"; el.id = "cam_" + c.id;
+  el.innerHTML = `<div class="hd"><span><span class="dot"></span>${esc(c.id)}</span><span class="meta"></span></div>
+    <div class="img"><img alt=""><div class="off" hidden>Kamera oflayn</div></div><div class="chips"></div>`;
+  document.getElementById("grid").appendChild(el);
+  built.add(c.id);
+}
+
+async function load() {
+  const r = await fetch("/api/cameras", { headers: H });
+  if (r.status === 401) { localStorage.removeItem("agent_token"); location.reload(); return; }
+  const d = await r.json();
+  if (!d.cameras.length) document.getElementById("grid").innerHTML = '<div class="empty">Kamera serveri hali ulanmagan. Fermadagi kompyuterda <code>python -m app.vision.worker</code> ishga tushiring.</div>';
+  for (const c of d.cameras) {
+    if (!built.has(c.id)) tile(c);
+    const el = document.getElementById("cam_" + c.id);
+    el.querySelector(".dot").style.background = c.online ? "var(--ok)" : "var(--bad)";
+    el.querySelector(".off").hidden = c.online;
+    const lines = Object.entries(c.lines || {}).map(([k, v]) => `${esc(k)}: ${v.in}↓ ${v.out}↑`).join(" · ");
+    el.querySelector(".meta").textContent = `${c.persons ?? 0} odam` + (c.vehicles ? ` · ${c.vehicles} mashina` : "") + (lines ? " · " + lines : "");
+    el.querySelector(".chips").innerHTML = (c.desks || []).map(dk => dk.occupied
+      ? `<span class="chip ok">${esc(dk.employee || dk.zone)} — ishlayapti</span>`
+      : `<span class="chip bad">${esc(dk.employee || dk.zone)} — joyida yo'q${dk.away_min ? " · " + dk.away_min + " daqiqa" : ""}</span>`).join("");
+  }
+  const p = d.presence;
+  document.getElementById("presence").innerHTML = !p.length ? '<div class="empty">Xodimlarga stol zonasi (desk_zone) biriktirilmagan.</div>' :
+    "<table><tr><th>Xodim</th><th>Hozir</th><th>Keldi</th><th>Kechikdi</th><th>Joyida</th><th></th><th>Yo'q</th><th>Chiqishlar</th><th>Izohsiz</th></tr>" +
+    p.map(x => {
+      const pct = x.present_pct ?? 0, col = pct >= 85 ? "var(--ok)" : pct >= 65 ? "var(--warn)" : "var(--bad)";
+      return `<tr><td>${esc(x.name)}<br><small style="color:var(--mute)">${esc(x.position || "")}</small></td>
+        <td><span class="chip ${x.now === "joyida" ? "ok" : "bad"}">${esc(x.now)}</span></td>
+        <td>${x.arrived || "—"}</td><td class="n">${x.late_min ? x.late_min + " daq" : "—"}</td>
+        <td class="n">${Math.floor(x.present_min / 60)} s ${x.present_min % 60} daq</td>
+        <td><div class="bar"><i style="width:${pct}%;background:${col}"></i></div><small>${x.present_pct ?? "—"}%</small></td>
+        <td class="n">${x.absent_min} daq</td><td class="n">${x.absences}</td>
+        <td class="n" style="color:${x.unexplained ? "var(--bad)" : "inherit"}">${x.unexplained}</td></tr>`;
+    }).join("") + "</table>";
+}
+function refreshFrames() {
+  for (const id of built) {
+    const img = document.querySelector(`#cam_${CSS.escape(id)} img`);
+    const n = new Image();
+    n.onload = () => { img.src = n.src; };
+    n.src = `/api/vision/live/${encodeURIComponent(id)}.jpg?token=${encodeURIComponent(token)}&t=${Date.now()}`;
+  }
+}
+load(); setInterval(load, 5000); setInterval(refreshFrames, 1000);
+</script>
+</body>
+</html>

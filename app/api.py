@@ -4,8 +4,11 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+import json
+import uuid
+
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -15,7 +18,9 @@ from app.models import (
     AbsenceCase, AuditLog, CameraEvent, Chat, Client, Department, Employee, Escalation, Meeting,
     ProductMovement, ReportSchedule, Task,
 )
-from app.services import accounting, vision_events
+from app.brain.roles import ROLES
+from app.models import AgentActivity, Order, Weighing
+from app.services import accounting, excel, presence, scale as scale_svc, vision_events, warehouse
 
 app = FastAPI(title="Chorkesar AI Agent")
 
@@ -46,7 +51,8 @@ async def vision_event(ev: VisionEvent):
 
 
 class ScaleReading(BaseModel):
-    """Elektron tarozi (yoki uning dasturi) shu manzilga yuboradi."""
+    """Oddiy JSON (tarozi dasturi rasmsiz yuborsa). scale_id berilsa - to'liq tarozi oqimi (netto, Telegram)."""
+    scale_id: str | None = None
     kind: str = "out"  # produced | out | in | waste
     weight_kg: float
     product: str = "tovuq go'shti"
@@ -58,8 +64,10 @@ class ScaleReading(BaseModel):
 
 @app.post("/api/scale", dependencies=[Depends(auth)])
 async def scale(r: ScaleReading):
+    if r.scale_id:
+        return await scale_svc.reading(r.scale_id, r.weight_kg, vehicle=r.vehicle, source="api")
     async with session() as db:
-        pm = ProductMovement(source="scale", **r.model_dump())
+        pm = ProductMovement(source="scale", **r.model_dump(exclude={"scale_id"}))
         db.add(pm)
         await db.flush()
         return {"id": pm.id}
@@ -179,9 +187,158 @@ async def reports():
              "weekdays": r.weekdays, "tg_chat_id": r.tg_chat_id} for r in rows]
 
 
+# ------------------------------------------------------------------ jonli kamera
+@app.post("/api/vision/live/{cam_id}", dependencies=[Depends(auth)])
+async def live_push(cam_id: str, frame: UploadFile = File(...), state: str = Form("{}")):
+    presence.LIVE[cam_id] = {"jpeg": await frame.read(), "ts": now(), "state": json.loads(state)}
+    return {"ok": True}
+
+
+@app.get("/api/vision/live/{cam_id}.jpg", dependencies=[Depends(auth)])
+async def live_frame(cam_id: str):
+    item = presence.LIVE.get(cam_id)
+    if not item:
+        raise HTTPException(404, "Kadr yo'q")
+    return Response(item["jpeg"], media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/cameras", dependencies=[Depends(auth)])
+async def cameras():
+    async with session() as db:
+        zones = {e.desk_zone: e.full_name for e in (await db.execute(
+            select(Employee).where(Employee.desk_zone.is_not(None)))).scalars()}
+    out = []
+    for cam_id, item in presence.LIVE.items():
+        st = item["state"]
+        for d in st.get("desks", []):
+            d["employee"] = zones.get(d["zone"])
+        out.append({"id": cam_id, "ts": item["ts"], "online": (now() - item["ts"]).total_seconds() < 30, **st})
+    return {"cameras": out, "presence": await presence.day_report()}
+
+
+# ------------------------------------------------------------------ tarozi
+@app.post("/api/scale/reading", dependencies=[Depends(auth)])
+async def scale_reading(scale_id: str = Form(...), weight_kg: float = Form(...), vehicle: str | None = Form(None),
+                        photo: UploadFile | None = File(None)):
+    path = None
+    if photo is not None:
+        d = ROOT / "data" / "scale"
+        d.mkdir(parents=True, exist_ok=True)
+        path = str(d / f"{scale_id}_{now():%Y%m%d_%H%M%S}_{uuid.uuid4().hex[:6]}.jpg")
+        Path(path).write_bytes(await photo.read())
+    return await scale_svc.reading(scale_id, weight_kg, photo_path=path, vehicle=vehicle)
+
+
+@app.get("/api/weighings", dependencies=[Depends(auth)])
+async def weighings(limit: int = 100):
+    rows = await scale_svc.recent(limit)
+    today = now().replace(hour=0, minute=0, second=0, microsecond=0)
+    async with session() as db:
+        closed = (await db.execute(select(Weighing).where(Weighing.ts >= today, Weighing.net_kg.is_not(None),
+                                                          Weighing.stage != "first"))).scalars().all()
+    totals = {"out_kg": sum(w.net_kg for w in closed if w.direction == "out"),
+              "in_kg": sum(w.net_kg for w in closed if w.direction == "in"),
+              "produced_kg": sum(w.net_kg for w in closed if w.direction == "produced"),
+              "count": len(closed)}
+    return {"weighings": rows, "today": totals, "open": [r for r in rows if r["status"] == "open"]}
+
+
+@app.get("/api/weighing/{wid}/photo", dependencies=[Depends(auth)])
+async def weighing_photo(wid: int):
+    async with session() as db:
+        w = await db.get(Weighing, wid)
+    if not w or not w.photo_path or not Path(w.photo_path).exists():
+        raise HTTPException(404)
+    return FileResponse(w.photo_path)
+
+
+# ------------------------------------------------------------------ ombor, buyurtmalar
+@app.get("/api/warehouse", dependencies=[Depends(auth)])
+async def warehouse_view():
+    async with session() as db:
+        rows = (await db.execute(select(Order, Client).join(Client, Order.client_id == Client.id).where(
+            Order.status.in_(["new", "confirmed", "loading"])).order_by(Order.deliver_at))).all()
+    return {"stock": await warehouse.stock_levels(),
+            "orders": [{"id": o.id, "client": c.name, "product": o.product, "qty_kg": o.qty_kg,
+                        "deliver_at": o.deliver_at, "status": o.status, "vehicle": o.vehicle} for o, c in rows]}
+
+
+# ------------------------------------------------------------------ Excel
+@app.get("/api/export.xlsx", dependencies=[Depends(auth)])
+async def export_xlsx(period: str = "today"):
+    data = await excel.build(period)
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="chorkesar_{period}_{now():%Y%m%d}.xlsx"'})
+
+
+@app.post("/api/import/{kind}", dependencies=[Depends(auth)])
+async def import_xlsx(kind: str, file: UploadFile = File(...)):
+    data = await file.read()
+    try:
+        if kind == "clients":
+            return await excel.import_clients(data)
+        if kind == "employees":
+            return await excel.import_employees(data)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    raise HTTPException(404, "kind: clients | employees")
+
+
+# ------------------------------------------------------------------ virtual ofis
+@app.get("/api/office", dependencies=[Depends(auth)])
+async def office():
+    async with session() as db:
+        feed = (await db.execute(select(AgentActivity).order_by(AgentActivity.ts.desc()).limit(60))).scalars().all()
+        agents = []
+        for key, r in ROLES.items():
+            last = (await db.execute(select(AgentActivity).where(AgentActivity.agent == key).order_by(
+                AgentActivity.ts.desc()).limit(1))).scalars().first()
+            last_busy = (await db.execute(select(AgentActivity).where(
+                AgentActivity.agent == key, AgentActivity.state != "idle").order_by(
+                AgentActivity.ts.desc()).limit(1))).scalars().first()
+            today = now().replace(hour=0, minute=0, second=0, microsecond=0)
+            done = (await db.execute(select(AgentActivity.id).where(
+                AgentActivity.agent == key, AgentActivity.ts >= today,
+                AgentActivity.state.in_(["tool", "escalating", "meeting", "message"])))).all()
+            age = (now() - last.ts).total_seconds() if last else 1e9
+            state = last.state if last and age < 90 else "idle"
+            agents.append({"key": key, "name": r["name"], "emoji": r["emoji"], "color": r["color"], "room": r["room"],
+                           "about": r["about"], "state": state, "to": last.to_agent if last and age < 90 else None,
+                           "text": (last_busy.text if last_busy else None),
+                           "since": last_busy.ts if last_busy else None, "done_today": len(done)})
+        open_tasks = (await db.execute(select(Task.id).where(Task.status.in_(["open", "in_progress", "blocked"])))).all()
+        waiting = (await db.execute(select(Escalation.id).where(Escalation.status != "resolved"))).all()
+    st = await accounting.stats("today")
+    return {"agents": agents, "kpis": {"open_tasks": len(open_tasks), "escalations": len(waiting),
+                                       "meat_out_t": st["meat_out_t"], "visitors": st["shop_visitors"],
+                                       "receivables": st["total_receivables"], "alerts": st["camera_alerts"]},
+            "feed": [{"ts": a.ts, "agent": a.agent, "state": a.state, "text": a.text, "to": a.to_agent}
+                     for a in feed if a.state != "idle"]}
+
+
+# ------------------------------------------------------------------ sahifalar
+def _page(name: str) -> str:
+    return (ROOT / "app" / "web" / name).read_text(encoding="utf-8")
+
+
 @app.get("/", response_class=HTMLResponse)
 async def index():
-    return (ROOT / "app" / "web" / "index.html").read_text(encoding="utf-8")
+    return _page("index.html")
+
+
+@app.get("/office", response_class=HTMLResponse)
+async def office_page():
+    return _page("office.html")
+
+
+@app.get("/kameralar", response_class=HTMLResponse)
+async def cameras_page():
+    return _page("cameras.html")
+
+
+@app.get("/tarozi", response_class=HTMLResponse)
+async def scale_page():
+    return _page("scale.html")
 
 
 @app.get("/healthz")

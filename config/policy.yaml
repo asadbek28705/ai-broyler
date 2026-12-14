@@ -56,3 +56,22 @@ vision:
   after_hours: "19:00-07:00"
   loitering_sec: 300
   vehicle_document_window_min: 30  # mashina chiqqanda shu vaqt ichida nakladnoy bo'lishi kerak
+
+# Ombor
+warehouse:
+  min_stock_kg:            # qoldiq shundan kam bo'lsa ogohlantirish
+    "tovuq go'shti": 2000
+
+# Tarozilar. id kamera serveridagi cameras.yaml -> scales bilan bir xil bo'lishi kerak
+scales:
+  tarozi_1:
+    name: "Avtotarozi (darvoza)"
+    mode: two_pass          # two_pass: kirishda va chiqishda tortiladi; single: bir marta
+    product: "tovuq go'shti"
+    pair_window_hours: 6    # ikkinchi tortish shu vaqt ichida bo'lishi kerak
+    ai_read_plate: true     # raqam kiritilmasa AI rasmdan mashina raqamini o'qiydi
+  tarozi_sex:
+    name: "Sex tarozisi (so'yilgan go'sht)"
+    mode: single
+    kind: produced          # har tortish - hosil bo'lgan go'sht
+    product: "tovuq go'shti"

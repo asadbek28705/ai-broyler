@@ -8,6 +8,55 @@ Broyler ferma uchun AI agent. U quyidagi vazifalarni bajaradi:
 
 Agent Telegram guruhlarda oddiy a'zo sifatida o'tiradi.
 
+## AI agentlar jamoasi
+
+Agentlarning barchasi bitta Telegram akkauntdan ishlaydi. Har bir xabar boshida uni qaysi agent yozgani ko'rsatiladi, masalan "🧮 Buxgalter". Agentlar bir-biriga ish topshira oladi (`delegate`).
+
+| Agent | Vazifasi |
+|---|---|
+| 🧭 Nazoratchi | Topshiriqlar, yig'ilishlar, hisobot muddatlari, uzrlar, javob bermaganlarni qayta so'rash |
+| 🧮 Buxgalter | Qarzlar, cheklarni o'qish, to'lovlar, xarajatlar |
+| 📹 Kuzatuvchi | Kameralar: ish joyida yo'qlik, kech qolish, shubhali harakat |
+| 📦 Omborchi | Ombor qoldig'i, buyurtmalar, tarozi (rasm va tonna, netto), jo'natmalar |
+| 📊 Tahlilchi | Statistika, kunlik va haftalik Excel hisobotlar |
+
+## Sahifalar
+
+| Manzil | Nima ko'rsatadi |
+|---|---|
+| `/` | Panel: ko'rsatkichlar, qarzlar, topshiriqlar, ombor, buyurtmalar, Excel yuklab olish va import |
+| `/office` | **Virtual ofis.** Agentlar izometrik ofisda ish holatiga qarab xonalar bo'ylab yuradi, tepasida nima qilayotgani chiqadi, yonida agentlar muloqoti lentasi. "▶ Demo" tugmasi bilan namoyish qilsa bo'ladi. |
+| `/kameralar` | Jonli kadrlar: xodim joyida bo'lsa **ISHLAYAPTI** (yashil), bo'lmasa **XODIM JOYIDA YO'Q · 12 DAQIQA** (qizil). Ostida har bir xodimning kun bo'yi qatnovi: kelgan vaqti, kechikishi, joyida necha foiz bo'lgani, izohsiz chiqishlari. |
+| `/tarozi` | Tarozi kamerasi (jonli), bugun chiqqan netto tonna, ikkinchi tortishni kutayotgan mashinalar, rasmli tortishlar tarixi |
+
+## Tarozi qanday avtomatlashgan
+
+1. Mashina tarozida to'xtaydi. Indikator ko'rsatkichi 3 soniya o'zgarmay tursa, kamera serveri kameradan rasm oladi.
+2. Rasm pastiga **tarozi nomi, tonna va vaqt muhrlanadi**.
+3. Rasm serverga yuboriladi:
+   - **1-tortish** (bo'sh mashina, tara) ochiladi.
+   - Mashina yuklanib qayta tortilganda **netto = 2-tortish − 1-tortish** hisoblanadi.
+4. Netto ombordan chiqim sifatida yoziladi.
+5. Shu mashinaga biriktirilgan buyurtma bo'lsa:
+   - buyurtma "jo'natildi" deb belgilanadi;
+   - mijozga qarz qo'shiladi;
+   - mijoz guruhiga rasm bilan "12.450 t jo'natildi, umumiy qarz ..." xabari ketadi.
+6. Har tortish rasm bilan "Tarozi" guruhiga (chat turi `scale`) yoki rahbariyat guruhiga yuboriladi.
+7. Mashina raqami kiritilmagan bo'lsa, AI raqamni rasmdan o'qiydi.
+
+Qo'lda ham kiritsa bo'ladi: xodim tarozi ekranining rasmini Telegramga tashlasa, Omborchi raqamni o'qib yozadi.
+
+**Tarozini ulash.** Tarozi indikatorining RS-232 chiqishi kompyuterga USB-adapter orqali (`serial://`) yoki RS-232→Ethernet konvertor orqali (`tcp://`) ulanadi. Sozlamalar ikki faylda:
+- ulanish: [config/cameras.example.yaml](config/cameras.example.yaml) → `scales`;
+- ish rejimi: [config/policy.yaml](config/policy.yaml) → `scales`.
+
+## Excel
+
+- **Panel → ⬇ Excel** tugmasi to'liq hisobotni yuklab beradi. Unda 11 ta varaq bor: umumiy ko'rsatkichlar, qarzdorlar, hisob-kitob, buyurtmalar, ombor, go'sht harakati, do'kon savdosi, xarajatlar, topshiriqlar, ish joyida bo'lish va kamera hodisalari.
+- Har kuni 20:00 da Excel hisobot rahbariyatga avtomatik yuboriladi. Haftalik hisobot dushanba kuni yuboriladi.
+- **Import:** mijozlar ro'yxati (ustunlar: Mijoz, Telefon, Qarz, Limit) va xodimlar ro'yxati (`POST /api/import/employees`).
+- Excel faylni Telegramda agentga tashlasangiz, agent uni o'qiydi va savolingizga javob beradi.
+
 ## Nima qila oladi
 
 | Soha | Imkoniyat |

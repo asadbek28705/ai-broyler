@@ -22,6 +22,7 @@ cameras:
     fps: 2
     desks:
       - zone: buxgalteriya.stol_1          # xodimlar jadvalida desk_zone shu nom bilan
+        label: Aziza                        # jonli ko'rinishda chiqadigan ism (ixtiyoriy)
         polygon: [[0.05, 0.40], [0.45, 0.40], [0.45, 0.95], [0.05, 0.95]]
       - zone: buxgalteriya.stol_2
         polygon: [[0.55, 0.40], [0.95, 0.40], [0.95, 0.95], [0.55, 0.95]]
@@ -31,6 +32,7 @@ cameras:
     url: rtsp://admin:PAROL@192.168.1.66:554/Streaming/Channels/102
     zone_name: ombor_darvoza
     fps: 4
+    show_scales: [tarozi_1]                # jonli ko'rinishda tarozi og'irligi
     detect_loitering: true
     loitering_sec: 300
     lines:
@@ -49,4 +51,24 @@ cameras:
     zone_name: soyish_sexi
     fps: 2
     crowd_threshold: 12
+    enabled: false
+
+# Tarozilar. Indikatorning RS-232 chiqishi USB-adapter (serial) yoki RS-232->Ethernet konvertor (tcp) orqali.
+# Og'irlik `stable_sec` soniya o'zgarmay tursa - kameradan rasm olinadi, tonna rasmga yoziladi va serverga ketadi.
+# Rejim (ikki bosqichli / bir martalik) config/policy.yaml -> scales da.
+scales:
+  - id: tarozi_1
+    name: Avtotarozi
+    source: tcp://192.168.1.80:4001        # yoki serial:///dev/ttyUSB0?baud=9600 (Windows: serial://COM3?baud=9600)
+    camera: ombor_darvoza                  # rasm shu kameradan olinadi
+    unit: kg
+    min_kg: 500                            # bundan kam - tarozi bo'sh
+    stable_sec: 3
+    tolerance_kg: 20
+  - id: tarozi_sex
+    name: Sex tarozisi
+    source: serial:///dev/ttyUSB1?baud=9600
+    camera: soyish_sexi
+    min_kg: 5
+    tolerance_kg: 0.2
     enabled: false

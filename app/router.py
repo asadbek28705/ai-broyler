@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 
 from app.brain import agent
+from app.brain.roles import pick_role
 from app.brain.tools import Ctx
 from app.db import session
 from app.models import Chat, InboundMessage, OutboundMessage
@@ -20,7 +21,7 @@ log = logging.getLogger("router")
 # Bir chatda bir vaqtda bitta agent ishlasin (xabarlar tartibi buzilmasin)
 _locks: dict[int, asyncio.Lock] = {}
 
-TRIGGER_WORDS = ("hisobot", "otchet", "отчет", "atchyot", "chek", "to'lov", "tolov", "oplata", "qarz",
+TRIGGER_WORDS = ("buyurtma", "zakaz", "tarozi", "ombor", "excel", "hisobot", "otchet", "отчет", "atchyot", "chek", "to'lov", "tolov", "oplata", "qarz",
                  "topshiriq", "vazifa", "yig'ilish", "kasal", "kela olmayman", "kelolmayman", "ruxsat",
                  "tonna", "kg", "jo'natildi", "yuklandi", "so'yildi", "otpros", "bolnichniy")
 
@@ -79,7 +80,8 @@ async def handle(inc: Incoming) -> None:
 
     trigger = [f"Yangi xabar ({'shaxsiy' if inc.is_private else 'guruh'}) "
                f"{(emp.full_name if emp else inc.sender_name) or ''} dan:"]
-    trigger.append(f"\"{inc.text or ''}\"" + (" + RASM ilova qilingan (yuqorida)" if inc.media_path else ""))
+    trigger.append(f"\"{inc.text or ''}\"" + ((" + FAYL ilova qilingan" if inc.media_path.lower().endswith((".xlsx", ".xlsm")) else
+                    " + RASM ilova qilingan (yuqorida)") if inc.media_path else ""))
     if replied_to_agent:
         trigger.append(f"Bu sizning xabaringizga javob: \"{replied_to_agent.text[:400]}\" "
                        f"(turi={replied_to_agent.kind}, {replied_to_agent.ref_type}#{replied_to_agent.ref_id})")
@@ -87,11 +89,15 @@ async def handle(inc: Incoming) -> None:
         if om is not replied_to_agent and om.ref_type:
             trigger.append(f"Javob kutilayotgan xabaringiz edi: ({om.kind} {om.ref_type}#{om.ref_id}) \"{om.text[:200]}\"")
 
+    # Qaysi agent javob beradi: agentning xabariga javob bo'lsa - o'sha agent, aks holda mazmunga qarab
+    ref = replied_to_agent or (closed[0] if closed else None)
+    role = pick_role(inc.text, chat.kind, has_media=bool(inc.media_path),
+                     ref_type=ref.ref_type if ref else None, previous_agent=ref.agent if ref else None)
     ctx = Ctx(chat_id=inc.tg_chat_id, reply_to=inc.tg_message_id, sender=emp, media_path=inc.media_path)
     lock = _locks.setdefault(inc.tg_chat_id, asyncio.Lock())
     async with lock:
         try:
-            await agent.run("\n".join(trigger), ctx)
+            await agent.run("\n".join(trigger), ctx, role=role)
         except Exception:  # noqa: BLE001
             log.exception("agent xato")
 
@@ -102,7 +108,7 @@ def _should_think(inc: Incoming, chat: Chat, emp, closed, replied_to_agent) -> b
         return False
     if inc.is_private or inc.mentions_agent or replied_to_agent or closed:
         return True
-    if inc.media_path and chat.kind in ("client", "reports", "department", "management"):
+    if inc.media_path and chat.kind in ("client", "reports", "department", "management", "scale"):
         return True  # chek, hisobot rasmi
     text = (inc.text or "").lower()
     if any(w in text for w in TRIGGER_WORDS):

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarozi — Chorkesar AI</title>
+<style>
+  :root { --bg:#0f1218; --card:#171b24; --ink:#e8ebf1; --mute:#8e97a8; --line:#262c38; --ok:#35c46a; --bad:#ef4444; --warn:#f59e0b; --acc:#facc15; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  nav { display:flex; gap:6px; align-items:center; padding:12px 20px; border-bottom:1px solid var(--line); background:var(--card); position:sticky; top:0; z-index:5; }
+  nav b { margin-right:14px; } nav a { color:var(--mute); text-decoration:none; padding:6px 10px; border-radius:8px; }
+  nav a.on, nav a:hover { color:var(--ink); background:#232a37; }
+  main { padding:18px 20px; display:grid; gap:16px; grid-template-columns: 1fr 1fr; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  .kpis { grid-column:1/-1; display:grid; gap:12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .kpi .l { color:var(--mute); font-size:12px; } .kpi .v { font-size:30px; font-weight:700; font-variant-numeric:tabular-nums; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; min-width:0; }
+  section.w { grid-column:1/-1; }
+  h2 { font-size:15px; margin:0 0 10px; }
+  .live img { width:100%; border-radius:8px; background:#000; aspect-ratio:16/9; object-fit:contain; }
+  .list { display:grid; gap:10px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .w8 { border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#121620; }
+  .w8 img { width:100%; aspect-ratio:16/9; object-fit:cover; display:block; background:#000; cursor:zoom-in; }
+  .w8 .b { padding:10px 12px; }
+  .big { font-size:24px; font-weight:700; color:var(--acc); font-variant-numeric:tabular-nums; }
+  .tag { display:inline-block; padding:1px 8px; border-radius:99px; font-size:11px; border:1px solid var(--line); color:var(--mute); }
+  .tag.out { color:#60a5fa; border-color:#60a5fa55; } .tag.in { color:var(--ok); border-color:#35c46a55; } .tag.open { color:var(--warn); border-color:#f59e0b55; }
+  .mute { color:var(--mute); font-size:12px; }
+  .empty { color:var(--mute); padding:20px; text-align:center; }
+  dialog { border:0; padding:0; background:transparent; } dialog img { max-width:92vw; max-height:90vh; border-radius:10px; }
+</style>
+</head>
+<body>
+<nav><b>🐔 Chorkesar AI</b>
+  <a href="/">Panel</a><a href="/office">Virtual ofis</a><a href="/kameralar">Kameralar</a><a href="/tarozi" class="on">Tarozi</a>
+</nav>
+<main>
+  <div class="kpis" id="kpis"></div>
+  <section class="live"><h2>📹 Tarozi kamerasi (jonli)</h2><img id="live" alt=""><div class="mute" id="liveinfo">Kadrda tarozining joriy og'irligi ko'rinadi</div></section>
+  <section><h2>⏳ Ikkinchi tortish kutilmoqda</h2><div id="open"></div></section>
+  <section class="w"><h2>⚖️ Oxirgi tortishlar (rasm bilan)</h2><div class="list" id="list"></div></section>
+</main>
+<dialog id="dlg" onclick="this.close()"><img id="dlgimg" alt=""></dialog>
+<script>
+{ const q = new URLSearchParams(location.search).get("token"); if (q) localStorage.setItem("agent_token", q); }
+const token = localStorage.getItem("agent_token") || (localStorage.setItem("agent_token", prompt("API token:") || ""), localStorage.getItem("agent_token"));
+const H = { Authorization: "Bearer " + token };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const tn = (kg) => kg == null ? "—" : (kg / 1000).toFixed(3) + " t";
+const tm = (s) => new Date(s).toLocaleString("uz-UZ", { day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit" });
+const photo = (id) => `/api/weighing/${id}/photo?token=${encodeURIComponent(token)}`;
+const LIVE_CAM = new URLSearchParams(location.search).get("cam") || "ombor_darvoza";
+
+function zoom(src) { document.getElementById("dlgimg").src = src; document.getElementById("dlg").showModal(); }
+
+async function load() {
+  const r = await fetch("/api/weighings?limit=60", { headers: H });
+  if (r.status === 401) { localStorage.removeItem("agent_token"); location.reload(); return; }
+  const d = await r.json();
+  document.getElementById("kpis").innerHTML = [
+    ["Bugun olib chiqildi (netto)", tn(d.today.out_kg)], ["Bugun olib kelindi", tn(d.today.in_kg)],
+    ["Sexda tortildi (hosil)", tn(d.today.produced_kg)], ["Yakunlangan tortishlar", d.today.count],
+  ].map(([l, v]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join("");
+  document.getElementById("open").innerHTML = d.open.length ? d.open.map(w => `
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">
+      ${w.photo ? `<img src="${photo(w.id)}" style="width:120px;border-radius:6px;cursor:zoom-in" onclick="zoom(this.src)">` : ""}
+      <div><div class="big">${tn(w.weight_kg)}</div><div class="mute">#${w.id} · ${esc(w.vehicle || "raqamsiz")} · ${tm(w.ts)} · ${esc(w.scale)}</div></div>
+    </div>`).join("") : '<div class="empty">Ochiq tortish yo\'q</div>';
+  document.getElementById("list").innerHTML = d.weighings.length ? d.weighings.map(w => {
+    const stage = w.stage === "first" ? "1-tortish" : w.stage === "second" ? "2-tortish" : "tortish";
+    const dir = w.direction === "out" ? '<span class="tag out">🔼 chiqdi</span>' : w.direction === "in" ? '<span class="tag in">🔽 keldi</span>'
+      : w.direction ? `<span class="tag in">${esc(w.direction)}</span>`
+      : w.status === "closed" ? '<span class="tag">juftlandi</span>' : '<span class="tag open">kutilmoqda</span>';
+    return `<div class="w8">${w.photo ? `<img src="${photo(w.id)}" loading="lazy" onclick="zoom(this.src)">` : ""}
+      <div class="b"><div style="display:flex;justify-content:space-between;align-items:center">
+        <span class="big">${w.net_kg != null && w.stage !== "first" ? "NETTO " + tn(w.net_kg) : tn(w.weight_kg)}</span>${dir}</div>
+        <div class="mute">#${w.id} · ${stage} · brutto ${tn(w.weight_kg)} · ${esc(w.vehicle || "raqamsiz")}${w.order_id ? " · buyurtma #" + w.order_id : ""}</div>
+        <div class="mute">${tm(w.ts)} · ${esc(w.scale)} · ${esc(w.source)}</div></div></div>`;
+  }).join("") : '<div class="empty">Hali tortish yo\'q. Tarozi ulanganda bu yerda rasm va tonna bilan chiqadi.</div>';
+}
+function live() {
+  const n = new Image();
+  n.onload = () => { document.getElementById("live").src = n.src; document.getElementById("liveinfo").textContent = "Jonli · " + LIVE_CAM; };
+  n.onerror = () => { document.getElementById("liveinfo").textContent = "Tarozi kamerasi (" + LIVE_CAM + ") oflayn"; };
+  n.src = `/api/vision/live/${encodeURIComponent(LIVE_CAM)}.jpg?token=${encodeURIComponent(token)}&t=${Date.now()}`;
+}
+load(); live(); setInterval(load, 5000); setInterval(live, 1000);
+</script>
+</body>
+</html>
