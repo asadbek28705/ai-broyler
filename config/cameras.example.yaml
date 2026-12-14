@@ -1,0 +1,52 @@
+# Kameralar sozlamasi. Nusxa oling: cp config/cameras.example.yaml config/cameras.yaml
+# Koordinatalar 0..1 oralig'ida (kadr eni/bo'yiga nisbatan) yoki piksellarda.
+# Hikvision RTSP:  rtsp://LOGIN:PAROL@IP:554/Streaming/Channels/102   (102 = sub-stream, tahlil uchun yetarli)
+# Dahua RTSP:      rtsp://LOGIN:PAROL@IP:554/cam/realmonitor?channel=1&subtype=1
+
+cameras:
+  # 1) Do'kon eshigi - kirgan mijozlarni sanash
+  - id: dokon_eshik
+    url: rtsp://admin:PAROL@192.168.1.64:554/Streaming/Channels/102
+    zone_name: dokon
+    fps: 6
+    lines:
+      - name: dokon_kirish
+        object: person
+        points: [[0.05, 0.65], [0.95, 0.65]]   # eshik ostonasi bo'ylab chiziq
+        in_sign: 1          # sanoq teskari chiqsa -1 qiling
+        alert_after_hours: true
+
+  # 2) Buxgalteriya xonasi - xodimlar ish joyidami
+  - id: buxgalteriya
+    url: rtsp://admin:PAROL@192.168.1.65:554/Streaming/Channels/102
+    fps: 2
+    desks:
+      - zone: buxgalteriya.stol_1          # xodimlar jadvalida desk_zone shu nom bilan
+        polygon: [[0.05, 0.40], [0.45, 0.40], [0.45, 0.95], [0.05, 0.95]]
+      - zone: buxgalteriya.stol_2
+        polygon: [[0.55, 0.40], [0.95, 0.40], [0.95, 0.95], [0.55, 0.95]]
+
+  # 3) Ombor/sovutgich darvozasi - chiqib ketgan mashinalar va ruxsatsiz kirish
+  - id: ombor_darvoza
+    url: rtsp://admin:PAROL@192.168.1.66:554/Streaming/Channels/102
+    zone_name: ombor_darvoza
+    fps: 4
+    detect_loitering: true
+    loitering_sec: 300
+    lines:
+      - name: darvoza
+        object: vehicle
+        points: [[0.0, 0.5], [1.0, 0.5]]
+        in_sign: -1
+    restricted:
+      - name: sovutgich
+        polygon: [[0.6, 0.2], [0.95, 0.2], [0.95, 0.8], [0.6, 0.8]]
+        allowed_hours: "07:00-19:00"     # bu vaqtdan tashqari odam ko'rinsa - ogohlantirish
+
+  # 4) So'yish sexi - ish vaqtida olomon/yig'ilish
+  - id: soyish_sexi
+    url: rtsp://admin:PAROL@192.168.1.67:554/Streaming/Channels/102
+    zone_name: soyish_sexi
+    fps: 2
+    crowd_threshold: 12
+    enabled: false

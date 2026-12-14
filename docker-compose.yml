@@ -1,0 +1,24 @@
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agent
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agent}
+      POSTGRES_DB: agent
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+  agent:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://agent:${POSTGRES_PASSWORD:-agent}@db:5432/agent
+    volumes:
+      - ./data:/app/data          # userbot sessiyasi, rasmlar, kadrlar
+      - ./config:/app/config
+    ports: ["127.0.0.1:8080:8080"]  # tashqariga nginx orqali (HTTPS)
+    depends_on: [db]
+
+volumes:
+  pgdata:

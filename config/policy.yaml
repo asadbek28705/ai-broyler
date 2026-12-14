@@ -1,0 +1,58 @@
+# Agentning xulq-atvor qoidalari. Rahbariyat shu faylni o'zgartirib agentni sozlaydi.
+
+# Qaysi sabablar uzrli hisoblanadi (yig'ilish, ish, hisobotga kelmaslik uchun)
+excuses:
+  accepted:
+    illness: "O'zi yoki yaqin oila a'zosi kasal (shifokor, kasalxona, isitma va h.k.)"
+    family_emergency: "Oilada favqulodda holat: o'lim, janoza, tug'ruq, baxtsiz hodisa"
+    accident: "Yo'l-transport hodisasi yoki boshqa baxtsiz hodisa"
+    official_duty: "Davlat organiga chaqiruv (sud, harbiy komissariat, soliq) - hujjat bilan"
+    approved_leave: "Rahbar oldindan ruxsat bergan ta'til yoki javob"
+    company_business: "Korxona topshirig'i bilan boshqa joyda (bank, soliq, yetkazib beruvchi) - rahbar tasdiqlashi mumkin"
+  # Quyidagilar QABUL QILINMAYDI - agent xodim kelishini talab qiladi
+  rejected_examples:
+    - "ishim chiqib qoldi (aniq sababsiz)"
+    - "vaqtim yo'q"
+    - "charchadim"
+    - "unutib qo'ydim"
+    - "keyinroq qilaman"
+    - "to'yga ketyapman (oldindan ruxsat olinmagan)"
+  # Bir xil xodim bir oyda shuncha marta "kasalman" desa - rahbarga xabar beriladi
+  monthly_excuse_limit: 3
+
+# Eskalatsiya: agent o'zi jazo qo'llamaydi, faqat bo'lim boshlig'idan so'raydi
+escalation:
+  # Agent hech qachon o'zi "haydayman", "jarima" demaydi. Faqat rahbar qarorini yetkazadi.
+  agent_may_threaten: false
+  head_options:
+    - "Qayta eslataman"
+    - "Rasmiy ogohlantirish yuboraman (sizning nomingizdan)"
+    - "Yig'ilish chaqiraman"
+    - "O'zingiz gaplashasizmi?"
+  # Bo'lim boshlig'i shuncha soat ichida javob bermasa - direktorga
+  head_reply_hours: 3
+
+# Nazorat ohangi (1 - muloyim, 3 - qat'iy)
+followup_templates:
+  unread:
+    - "{name}, yuqoridagi xabarimni ko'rib chiqing, iltimos."
+    - "{name}, xabarim hali ham o'qilmagan. Iltimos, zudlik bilan ko'ring."
+    - "{name}, uchinchi marta yozyapman. Javob bo'lmasa bo'lim boshlig'ingizga xabar beraman."
+  read_no_reply:
+    - "{name}, xabarimni o'qidingiz, lekin javob bermadingiz. Iltimos, javob yozing."
+    - "{name}, nega javob bermayapsiz? Masala muhim, hozir javob kuting."
+    - "{name}, javob bo'lmagani uchun masalani bo'lim boshlig'ingizga yetkazyapman."
+  task_checkin:
+    - "{name}, \"{task}\" topshirig'i nima bo'ldi? Qisqacha holatini yozing."
+    - "{name}, \"{task}\" bo'yicha hali javob yo'q. Qaysi bosqichda?"
+    - "{name}, \"{task}\" topshirig'i bo'yicha javob kelmadi. Bo'lim boshlig'iga xabar beraman."
+  report_missing:
+    - "{name}, bugungi \"{report}\" hali tashlanmadi. Muddat: {due}."
+    - "{name}, \"{report}\" muddati o'tdi. Hozir tashlang, iltimos."
+    - "{name}, \"{report}\" tashlanmagani bo'yicha bo'lim boshlig'iga xabar berildi."
+
+# Kamera nazorati
+vision:
+  after_hours: "19:00-07:00"
+  loitering_sec: 300
+  vehicle_document_window_min: 30  # mashina chiqqanda shu vaqt ichida nakladnoy bo'lishi kerak

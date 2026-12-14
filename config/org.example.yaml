@@ -1,0 +1,73 @@
+# Tashkilot tuzilmasi. Nusxa: cp config/org.example.yaml config/org.yaml, to'ldiring, so'ng:
+#   python -m app.seed config/org.yaml
+# Telegram ID ni bilish: xodim botga /start yozadi - bot ID ni ko'rsatadi.
+# Guruh ID (manfiy son, -100...) - agent guruhga qo'shilgach panelda "Chatlar" bo'limida chiqadi.
+
+departments:
+  - name: Rahbariyat
+  - name: Buxgalteriya
+    group_chat_id: -1001111111111
+  - name: So'yish sexi
+    group_chat_id: -1002222222222
+  - name: Ferma
+  - name: Do'kon
+  - name: Ombor va logistika
+
+employees:
+  - full_name: Direktor Ismi Familiyasi
+    position: Direktor
+    department: Rahbariyat
+    is_director: true
+    tg_user_id: 111111111
+  - full_name: Bosh buxgalter Ismi
+    position: Bosh buxgalter
+    department: Buxgalteriya
+    is_head: true
+    tg_user_id: 222222222
+    tg_username: bosh_buxgalter
+  - full_name: Buxgalter Ismi
+    position: Buxgalter
+    department: Buxgalteriya
+    tg_user_id: 333333333
+    desk_zone: buxgalteriya.stol_1     # cameras.yaml dagi stol zonasi
+  - full_name: Sex boshlig'i Ismi
+    position: So'yish sexi boshlig'i
+    department: So'yish sexi
+    is_head: true
+    tg_user_id: 444444444
+  - full_name: Do'kon sotuvchisi Ismi
+    position: Sotuvchi
+    department: Do'kon
+    tg_user_id: 555555555
+
+clients:
+  - name: "Ali aka (Chilonzor bozori)"
+    phone: "+998901234567"
+    tg_chat_id: -1003333333333   # agent shu guruhga qo'shilgan bo'lishi kerak
+    credit_limit: 20000000
+    opening_debt: 10000000       # tizimga o'tishdagi qarz qoldig'i
+
+chats:
+  - tg_chat_id: -1004444444444
+    kind: management             # kamera ogohlantirishlari shu yerga
+    title: Rahbariyat
+  - tg_chat_id: -1005555555555
+    kind: reports
+    title: Kunlik hisobotlar
+
+reports:
+  - employee: Buxgalter Ismi
+    title: Kunlik kassa hisoboti
+    due_time: "18:00"
+    weekdays: "123456"           # Du-Sh
+    tg_chat_id: -1005555555555
+  - employee: Sex boshlig'i Ismi
+    title: So'yilgan go'sht hisoboti (kg)
+    due_time: "17:00"
+    weekdays: "123456"
+    tg_chat_id: -1005555555555
+  - employee: Do'kon sotuvchisi Ismi
+    title: Do'kon kunlik savdosi
+    due_time: "20:00"
+    weekdays: "1234567"
+    tg_chat_id: -1005555555555

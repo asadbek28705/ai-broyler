@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+data/
+config/org.yaml
+config/cameras.yaml
+*.session
+*.session-journal
+*.pt

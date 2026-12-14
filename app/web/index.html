@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chorkesar AI Nazoratchi</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2433; --mute:#6b7385; --line:#e4e7ec;
+          --ok:#1f8a4c; --warn:#b7791f; --bad:#c53030; --acc:#2b59c3; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151c; --card:#1a1f29; --ink:#e7eaf0; --mute:#98a1b3; --line:#2a3140; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:12px; padding:14px 22px; border-bottom:1px solid var(--line); background:var(--card); position:sticky; top:0; z-index:2; }
+  header h1 { font-size:17px; margin:0; }
+  header .sp { flex:1; }
+  select, button { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); cursor:pointer; }
+  main { padding:18px 22px; display:grid; gap:16px; grid-template-columns: repeat(12, 1fr); }
+  .kpis { grid-column: 1 / -1; display:grid; gap:12px; grid-template-columns: repeat(auto-fit, minmax(170px,1fr)); }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .kpi .l { color:var(--mute); font-size:12px; }
+  .kpi .v { font-size:22px; font-weight:650; margin-top:2px; font-variant-numeric: tabular-nums; }
+  .kpi .s { color:var(--mute); font-size:12px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; grid-column: span 6; min-width:0; }
+  section.w { grid-column: 1 / -1; }
+  @media (max-width: 900px) { section { grid-column: 1 / -1; } }
+  h2 { font-size:14px; margin:0 0 8px; }
+  table { width:100%; border-collapse:collapse; }
+  td, th { text-align:left; padding:6px 6px; border-top:1px solid var(--line); vertical-align:top; }
+  th { color:var(--mute); font-weight:500; font-size:12px; border-top:none; }
+  td.n { text-align:right; font-variant-numeric: tabular-nums; white-space:nowrap; }
+  .tag { display:inline-block; padding:1px 7px; border-radius:99px; font-size:11px; border:1px solid var(--line); }
+  .bad { color:var(--bad); } .ok { color:var(--ok); } .warn { color:var(--warn); }
+  .empty { color:var(--mute); padding:8px 0; }
+  .scroll { max-height:340px; overflow:auto; }
+  a { color:var(--acc); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🐔 Chorkesar AI Nazoratchi</h1>
+  <span class="sp"></span>
+  <select id="period">
+    <option value="today">Bugun</option><option value="yesterday">Kecha</option>
+    <option value="week">7 kun</option><option value="month">Shu oy</option>
+  </select>
+  <button id="refresh">Yangilash</button>
+  <button id="logout" title="Tokenni o'chirish">Chiqish</button>
+</header>
+<main>
+  <div class="kpis" id="kpis"></div>
+  <section><h2>📒 Qarzdor mijozlar</h2><div class="scroll" id="debtors"></div></section>
+  <section><h2>⚠️ Eskalatsiyalar (rahbarga yetkazilgan)</h2><div class="scroll" id="escalations"></div></section>
+  <section><h2>📌 Ochiq topshiriqlar</h2><div class="scroll" id="tasks"></div></section>
+  <section><h2>🚨 Kamera ogohlantirishlari</h2><div class="scroll" id="alerts"></div></section>
+  <section><h2>🪑 Ish joyida yo'qlik (24 soat)</h2><div class="scroll" id="absences"></div></section>
+  <section><h2>📅 Yig'ilishlar</h2><div class="scroll" id="meetings"></div></section>
+  <section class="w"><h2>🧾 Agent harakatlari jurnali</h2><div class="scroll" id="log"></div></section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const sum = (x) => Math.round(x || 0).toLocaleString("ru-RU").replace(/,/g, " ") + " so'm";
+const t = (s) => s ? new Date(s).toLocaleString("uz-UZ", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"}) : "-";
+let token = localStorage.getItem("agent_token");
+if (!token) { token = prompt("API token (.env dagi API_TOKEN):"); localStorage.setItem("agent_token", token || ""); }
+
+function table(rows, cols) {
+  if (!rows.length) return '<div class="empty">Ma\'lumot yo\'q</div>';
+  return "<table><tr>" + cols.map(c => `<th>${c[0]}</th>`).join("") + "</tr>" +
+    rows.map(r => "<tr>" + cols.map(c => `<td class="${c[2] || ""}">${c[1](r)}</td>`).join("") + "</tr>").join("") + "</table>";
+}
+
+async function load() {
+  const r = await fetch(`/api/dashboard?period=${$("period").value}`, { headers: { Authorization: "Bearer " + token } });
+  if (r.status === 401) { localStorage.removeItem("agent_token"); location.reload(); return; }
+  const d = await r.json(); const s = d.stats;
+  const k = [
+    ["Go'sht hosil bo'ldi", s.meat_produced_t + " t"],
+    ["Chiqib ketdi", s.meat_out_t + " t", s.shipments + " ta jo'natma"],
+    ["Do'konga kirdi", s.shop_visitors + " kishi", s.shop_conversion_pct != null ? `konversiya ${s.shop_conversion_pct}%` : ""],
+    ["Do'kon savdosi", sum(s.shop_sales_sum), s.shop_sales_count + " xarid"],
+    ["Mijozlardan to'lov", sum(s.client_payments_sum)],
+    ["Jami debitor qarz", sum(s.total_receivables), s.debtors_count + " mijoz"],
+    ["Xarajatlar", sum(s.expenses_sum)],
+    ["Kamera ogohlantirishi", s.camera_alerts],
+  ];
+  $("kpis").innerHTML = k.map(([l, v, sub]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${esc(v)}</div><div class="s">${esc(sub || "")}</div></div>`).join("");
+  $("debtors").innerHTML = table(d.debtors, [["Mijoz", r => esc(r.name)], ["Qarz", r => `<span class="${r.over_limit ? "bad" : ""}">${sum(r.debt)}</span>`, "n"]]);
+  $("escalations").innerHTML = table(d.escalations, [
+    ["#", r => r.id], ["Holat", r => `<span class="tag ${r.status === "resolved" ? "ok" : "warn"}">${esc(r.status)}</span>`],
+    ["Muammo", r => esc(r.summary) + (r.decision ? `<br><b>Qaror:</b> ${esc(r.decision)}` : "")], ["Vaqt", r => t(r.at)]]);
+  $("tasks").innerHTML = table(d.tasks, [
+    ["#", r => r.id], ["Topshiriq", r => esc(r.title) + (r.last_update ? `<br><span class="s">${esc(r.last_update)}</span>` : "")],
+    ["Kimga", r => esc(r.assignee)], ["Muddat", r => `<span class="${r.overdue ? "bad" : ""}">${t(r.due_at)}</span>`]]);
+  $("alerts").innerHTML = table(d.alerts, [
+    ["Vaqt", r => t(r.ts)], ["Kamera", r => esc(r.camera) + (r.zone ? " / " + esc(r.zone) : "")],
+    ["Hodisa", r => esc(r.kind) + (r.details ? "<br>" + esc(r.details) : "")],
+    ["Kadr", r => r.snapshot ? `<a href="/api/snapshot/${r.id}?token=${encodeURIComponent(token)}" target="_blank">ko'rish</a>` : ""]]);
+  $("absences").innerHTML = table(d.absences, [
+    ["Xodim", r => esc(r.employee)], ["Vaqt", r => t(r.from) + " → " + (r.to ? t(r.to) : "hozirgacha")],
+    ["Daq.", r => r.minutes, "n"],
+    ["Sabab", r => r.reason ? `<span class="${r.accepted ? "ok" : "bad"}">${esc(r.reason)}</span>` : '<span class="warn">aytmadi</span>']]);
+  $("meetings").innerHTML = table(d.meetings, [["Yig'ilish", r => esc(r.title)], ["Vaqt", r => t(r.starts_at)], ["Holat", r => esc(r.status)]]);
+  $("log").innerHTML = table(d.log, [["Vaqt", r => t(r.ts)], ["Kim", r => esc(r.actor)], ["Harakat", r => esc(r.action)], ["Tafsilot", r => esc(r.details)]]);
+}
+$("refresh").onclick = load; $("period").onchange = load;
+$("logout").onclick = () => { localStorage.removeItem("agent_token"); location.reload(); };
+load(); setInterval(load, 30000);
+</script>
+</body>
+</html>
