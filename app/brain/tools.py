@@ -708,14 +708,14 @@ async def t_excel(ctx: Ctx, a: dict):
 # =================================================================== Tarozi
 @tool("record_weighing",
       "Tarozi ko'rsatkichini qo'lda kiritish - xodim tarozi ekranining rasmini yoki raqamini tashlaganda. "
-      "Rasmdagi raqamni diqqat bilan o'qing (kg yoki t). Ikki bosqichli tarozida birinchi va ikkinchi tortish "
-      "avtomatik juftlanadi va netto hisoblanadi.",
-      {"weight_kg": {"type": "number"}, "scale_id": {"type": "string", "description": "Standart: tarozi_1"},
-       "vehicle": {"type": "string", "description": "Mashina davlat raqami"}, "note": {"type": "string"}},
+      "Tovuqlar aravada tortiladi: weight_kg - tarozidagi umumiy (brutto) og'irlik, sof og'irlik = brutto - "
+      "bo'sh arava og'irligi avtomatik hisoblanadi. Rasmdagi raqamni diqqat bilan o'qing.",
+      {"weight_kg": {"type": "number"}, "scale_id": {"type": "string", "description": "Standart: tarozi_sex"},
+       "vehicle": {"type": "string", "description": "Arava raqami (bo'lsa)"}, "note": {"type": "string"}},
       ["weight_kg"])
 async def t_record_weighing(ctx: Ctx, a: dict):
     from app.services import scale
-    return await scale.reading(a.get("scale_id") or "tarozi_1", a["weight_kg"], photo_path=ctx.media_path,
+    return await scale.reading(a.get("scale_id") or "tarozi_sex", a["weight_kg"], photo_path=ctx.media_path,
                                vehicle=a.get("vehicle"), source="telegram", note=a.get("note"))
 
 

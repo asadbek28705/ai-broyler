@@ -133,7 +133,9 @@ class CameraWorker(threading.Thread):
         model = YOLO(self.model_path)
         cam_id = self.cfg["id"]
         while True:
-            cap = cv2.VideoCapture(self.cfg["url"])
+            url = self.cfg["url"]
+            src = int(url) if str(url).isdigit() else url  # 0 = kompyuterning o'z kamerasi
+            cap = cv2.VideoCapture(src)
             if not cap.isOpened():
                 log.error("[%s] kameraga ulanib bo'lmadi, 10s dan keyin qayta", cam_id)
                 time.sleep(10)
@@ -141,10 +143,16 @@ class CameraWorker(threading.Thread):
             log.info("[%s] ulandi (%s)", cam_id, self.cfg.get("zone_name"))
             interval = 1.0 / self.fps
             last = 0.0
+            fails = 0
             while True:
                 if not cap.grab():
-                    log.warning("[%s] oqim uzildi", cam_id)
-                    break
+                    fails += 1
+                    if fails > 50:  # qisqa uzilishlarga chidaymiz, uzoq bo'lsa qayta ulanamiz
+                        log.warning("[%s] oqim uzildi - qayta ulanish", cam_id)
+                        break
+                    time.sleep(0.05)
+                    continue
+                fails = 0
                 if time.time() - last < interval:
                     continue
                 last = time.time()
@@ -305,7 +313,7 @@ class CameraWorker(threading.Thread):
             label(img, f"{key.upper()}: KIRDI {c.ins} / CHIQDI {c.outs}", int(ax) + 4, int(ay) - 6, YELLOW, BLACK, 0.5)
         for sid in self.cfg.get("show_scales", []):
             if sid in SCALE_NOW:
-                label(img, f"TAROZI {SCALE_NOW[sid] / 1000:.3f} t", 12, img.shape[0] - 14, BLACK, YELLOW, 1.1)
+                label(img, f"TAROZI {SCALE_NOW[sid]:.1f} kg", 12, img.shape[0] - 14, BLACK, YELLOW, 1.1)
         label(img, f"{cam_id.upper()}  {datetime.now():%d.%m.%Y %H:%M:%S}", 8, 26, BLACK, WHITE, 0.6)
         h, w = img.shape[:2]
         if w > 960:
@@ -347,6 +355,26 @@ class ScaleReader(threading.Thread):
                     for p in parts:
                         if p.strip():
                             yield p.decode(errors="ignore")
+        elif u.scheme == "sim":
+            # Sinov uchun tarozi taqlidi: bo'sh -> yuk qo'yiladi -> barqaror -> olinadi
+            import random
+            q = parse_qs(u.query)
+            lo, hi = float(q.get("min", ["300"])[0]), float(q.get("max", ["900"])[0])
+            period = float(q.get("period", ["40"])[0])
+            while True:
+                target = round(random.uniform(lo, hi), 1)
+                for t in range(int(period * 2)):
+                    sec = t / 2
+                    if sec < period * 0.35:
+                        w = 0.0
+                    elif sec < period * 0.42:
+                        w = target * (sec - period * 0.35) / (period * 0.07) + random.uniform(-15, 15)
+                    elif sec < period * 0.85:
+                        w = target + random.uniform(-0.6, 0.6)
+                    else:
+                        w = 0.0
+                    yield f"ST,GS,{max(0, w):08.1f}kg"
+                    time.sleep(0.5)
         elif u.scheme == "serial":
             import serial  # pyserial
 
@@ -389,8 +417,10 @@ class ScaleReader(threading.Thread):
             img = frame.copy()
             h, w = img.shape[:2]
             cv2.rectangle(img, (0, h - 70), (w, h), (0, 0, 0), -1)
-            cv2.putText(img, f"{self.cfg.get('name', sid).upper()}:  {kg / 1000:.3f} t  ({kg:.0f} kg)",
-                        (16, h - 28), cv2.FONT_HERSHEY_DUPLEX, 1.1, YELLOW, 2, cv2.LINE_AA)
+            tare = float(self.cfg.get("tare_kg", 0) or 0)
+            txt = (f"BRUTTO {kg:.1f} kg   ARAVA {tare:.0f} kg   SOF {kg - tare:.1f} kg" if tare
+                   else f"{self.cfg.get('name', sid).upper()}:  {kg:.1f} kg")
+            cv2.putText(img, txt, (16, h - 28), cv2.FONT_HERSHEY_DUPLEX, 1.0, YELLOW, 2, cv2.LINE_AA)
             cv2.putText(img, datetime.now().strftime("%d.%m.%Y %H:%M:%S"), (w - 330, h - 28),
                         cv2.FONT_HERSHEY_DUPLEX, 0.8, WHITE, 1, cv2.LINE_AA)
             ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])
@@ -401,6 +431,7 @@ class ScaleReader(threading.Thread):
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     s = settings()
     conf = load_yaml(s.cameras_config)
     cams, scales = conf.get("cameras", []), conf.get("scales", [])

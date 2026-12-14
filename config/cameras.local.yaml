@@ -1,0 +1,23 @@
+# Noutbuk kamerasi bilan sinash (haqiqiy YOLO aniqlash):
+#   CAMERAS_CONFIG=config/cameras.local.yaml python -m app.vision.worker
+cameras:
+  - id: buxgalteriya
+    url: 0                 # kompyuterning o'z kamerasi
+    fps: 6
+    conf: 0.35
+    show_scales: [tarozi_sex]
+    desks:
+      - zone: buxgalteriya.stol_1
+        label: Aziza
+        absent_after_sec: 20       # sinov uchun: 20 soniya bo'sh tursa - "joyida yo'q"
+        polygon: [[0.15, 0.10], [0.85, 0.10], [0.85, 1.0], [0.15, 1.0]]
+
+scales:
+  - id: tarozi_sex
+    name: Sex tarozisi
+    source: sim://?min=330&max=540&period=40   # taqlid; haqiqiysi: serial:///dev/tty.usbserial?baud=9600
+    camera: buxgalteriya       # rasm shu kameradan
+    min_kg: 5
+    stable_sec: 3
+    tolerance_kg: 2
+    tare_kg: 42                # bo'sh arava (rasmga yozish uchun)

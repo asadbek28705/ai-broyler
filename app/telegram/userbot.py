@@ -28,17 +28,20 @@ def make_client() -> TelegramClient:
     return c
 
 
-async def start() -> TelegramClient | None:
+async def start(client: TelegramClient | None = None) -> TelegramClient | None:
+    """Agent akkauntini ishga tushiradi. client berilsa (Sozlash sahifasida kirilgan) - o'shani ishlatadi."""
     s = settings()
-    if not (s.tg_api_id and s.tg_api_hash):
-        log.warning("Userbot o'chirilgan (TG_API_ID/TG_API_HASH yo'q)")
-        return None
-    client = make_client()
-    await client.connect()
+    if client is None:
+        if not (s.tg_api_id and s.tg_api_hash):
+            log.warning("Userbot o'chirilgan (TG_API_ID/TG_API_HASH yo'q)")
+            return None
+        client = make_client()
+        await client.connect()
     if not await client.is_user_authorized():
-        log.error("Userbot avtorizatsiyadan o'tmagan. Avval: python -m app.login")
+        log.error("Userbot avtorizatsiyadan o'tmagan - panelda Sozlash sahifasidan kiring")
         await client.disconnect()
         return None
+    client.parse_mode = "html"
     me = await client.get_me()
     clients.userbot = client
     clients.agent_user_id = me.id

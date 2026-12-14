@@ -92,6 +92,30 @@ Tarozi ──► /api/scale                     scheduler (har daqiqa nazorat, k
 
 **Muhim tamoyil:** uzrni qabul qilish yoki rad etish qarorini AI emas, kod qoidasi chiqaradi. AI faqat uzr toifasini aniqlaydi. Agent hech qachon o'zi "haydayman" yoki "jarima" demaydi. U faqat rahbarning qarorini, rahbar nomidan yetkazadi.
 
+## Sozlash sahifasi (`/sozlash`)
+
+Telegram va Claude'ni ulash uchun terminal kerak emas. Hammasi panelning o'zidan qilinadi:
+
+1. Claude kalitini kiritasiz. "Sinab ko'rish" tugmasi agentdan haqiqiy javob olib ko'rsatadi.
+2. Bot tokenini kiritasiz va bot shu zahoti ulanadi.
+3. Agent akkauntiga kirasiz: api_id, api_hash va telefon raqam kiritiladi, so'ng Telegramdan kelgan kod (va 2 bosqichli parol bo'lsa, u ham).
+4. Agent a'zo bo'lgan guruhlar ro'yxatdan ko'rinadi. Har biriga vazifa belgilanadi: rahbariyat, tarozi, bo'lim, mijoz yoki hisobotlar.
+5. Xodimlarni qo'shasiz. Agentga yozgan noma'lum foydalanuvchini bir bosishda kerakli xodimga bog'laysiz.
+6. Sinov xabarini yuborib, ulanish ishlayotganini tekshirasiz.
+
+Kalitlar `.env` faylga yoziladi (fayl faqat egasi o'qiy oladigan qilib saqlanadi). Serverni qayta ishga tushirish shart emas.
+
+## Tarozi (arava bilan tortish)
+
+Tovuqlar o'z aravasida tortiladi:
+- **sof kg = brutto − bo'sh arava og'irligi**;
+- bo'sh arava og'irligi [config/policy.yaml](config/policy.yaml) faylida `tare_kg` sifatida belgilanadi;
+- har bir arava tartib raqami bilan yoziladi;
+- rasm pastiga `BRUTTO ... ARAVA ... SOF ...` muhrlanadi;
+- Telegramga "N-arava, sof X kg, bugun jami Y kg" xabari yuboriladi.
+
+**Sinov (indikatorsiz):** `CAMERAS_CONFIG=config/cameras.local.yaml python -m app.vision.worker`. Bunda noutbuk kamerasi ishlaydi va tarozi taqlid qilinadi. Bu buyruqni `scripts/kamera.command` fayli ishga tushiradi.
+
 ## O'rnatish
 
 ### 1. Kerakli narsalar

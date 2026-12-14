@@ -9,6 +9,7 @@ import uuid
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -23,6 +24,7 @@ from app.models import AgentActivity, Order, Weighing
 from app.services import accounting, excel, presence, scale as scale_svc, vision_events, warehouse
 
 app = FastAPI(title="Chorkesar AI Agent")
+app.mount("/static", StaticFiles(directory=str(ROOT / "app" / "web")), name="static")
 
 
 def auth(authorization: str = Header(default=""), token: str | None = None):
@@ -326,6 +328,11 @@ async def index():
     return _page("index.html")
 
 
+@app.get("/markaz", response_class=HTMLResponse)
+async def center_page():
+    return _page("center.html")
+
+
 @app.get("/office", response_class=HTMLResponse)
 async def office_page():
     return _page("office.html")
@@ -336,6 +343,11 @@ async def cameras_page():
     return _page("cameras.html")
 
 
+@app.get("/sozlash", response_class=HTMLResponse)
+async def setup_page():
+    return _page("setup.html")
+
+
 @app.get("/tarozi", response_class=HTMLResponse)
 async def scale_page():
     return _page("scale.html")
@@ -344,3 +356,8 @@ async def scale_page():
 @app.get("/healthz")
 async def health():
     return {"ok": True, "time": datetime.now().isoformat()}
+
+
+from app.setup_api import router as setup_router  # noqa: E402
+
+app.include_router(setup_router, dependencies=[Depends(auth)])

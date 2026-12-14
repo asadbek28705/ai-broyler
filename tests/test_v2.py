@@ -33,7 +33,18 @@ def test_stable_weight_fires_once_per_vehicle():
 
 
 # ------------------------------------------------------------------ tarozi oqimi
-async def test_two_pass_weighing_nets_and_posts(org, dry_log):
+import pytest
+
+
+@pytest.fixture
+def avto(monkeypatch):
+    """Ixtiyoriy avtotarozi rejimi (two_pass) ham ishlashini tekshirish uchun."""
+    orig = scale.scale_cfg
+    monkeypatch.setattr(scale, "scale_cfg", lambda sid: {**orig(sid), "mode": "two_pass", "name": "Avtotarozi"}
+                        if sid == "tarozi_1" else orig(sid))
+
+
+async def test_two_pass_weighing_nets_and_posts(org, dry_log, avto):
     r1 = await scale.reading("tarozi_1", 7200, vehicle="01 a 123 bc")
     assert r1["stage"] == "first"
     r2 = await scale.reading("tarozi_1", 19650, vehicle="01A123BC")
@@ -45,7 +56,7 @@ async def test_two_pass_weighing_nets_and_posts(org, dry_log):
     assert any("📦" in text or "Omborchi" in text for _, text in dry_log)
 
 
-async def test_scale_ships_matching_order(org, dry_log):
+async def test_scale_ships_matching_order(org, dry_log, avto):
     o = await warehouse.create_order(org["client"], 12000, price_per_kg=30000)
     async with session() as db:
         oo = await db.get(Order, o.id)
@@ -59,20 +70,22 @@ async def test_scale_ships_matching_order(org, dry_log):
     assert any(chat == -100500 and "jo'natildi" in text for chat, text in dry_log)  # mijoz guruhiga
 
 
-async def test_single_scale_records_production(org):
-    r = await scale.reading("tarozi_sex", 850)
-    assert r["stage"] == "single"
+async def test_cart_weighing_subtracts_cart_and_totals(org, dry_log):
+    r1 = await scale.reading("tarozi_sex", 492.0)
+    r2 = await scale.reading("tarozi_sex", 450.5)
+    assert r1["net_kg"] == 450.0 and r1["tare_kg"] == 42 and r1["cart"] == "1"
+    assert r2["carts_today"] == 2 and r2["total_today_kg"] == 450.0 + 408.5
     s = await accounting.stats("today")
-    assert s["meat_produced_kg"] == 850
+    assert s["meat_produced_kg"] == 858.5
+    assert any("Sof: 408.5 kg" in text and "2 arava" in text for _, text in dry_log)
 
 
 async def test_manual_weighing_from_telegram_photo(org):
-    out, err = await execute(Ctx(chat_id=-100900, media_path=None), "record_weighing",
-                             {"weight_kg": 6000, "vehicle": "10B555AA"})
+    out, err = await execute(Ctx(chat_id=-100900, media_path=None), "record_weighing", {"weight_kg": 512})
     assert not err, out
     async with session() as db:
         w = (await db.execute(select(Weighing))).scalars().one()
-    assert w.source == "telegram" and w.stage == "first"
+    assert w.source == "telegram" and w.scale_id == "tarozi_sex" and w.net_kg == 470
 
 
 # ------------------------------------------------------------------ ombor
@@ -172,9 +185,9 @@ def test_api_pages_and_live():
     assert len(office["agents"]) == 5
     r = c.post("/api/scale/reading", headers=h, data={"scale_id": "tarozi_sex", "weight_kg": "420"},
                files={"photo": ("s.jpg", b"\xff\xd8x", "image/jpeg")})
-    assert r.status_code == 200 and r.json()["net_kg"] == 420
+    assert r.status_code == 200 and r.json()["net_kg"] == 378
     w = c.get("/api/weighings", headers=h).json()
-    assert w["today"]["produced_kg"] == 420 and w["weighings"][0]["photo"]
+    assert w["today"]["produced_kg"] == 378 and w["weighings"][0]["photo"]
     assert c.get("/api/export.xlsx", headers=h).status_code == 200
 
 

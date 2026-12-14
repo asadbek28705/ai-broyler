@@ -12,7 +12,7 @@ import html
 import logging
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.brain.roles import activity, current_role
 from app.config import policy
@@ -25,13 +25,18 @@ log = logging.getLogger("scale")
 
 
 def scale_cfg(scale_id: str) -> dict:
-    return {"mode": "two_pass", "product": "tovuq go'shti", "pair_window_hours": 6, "name": scale_id,
+    return {"mode": "cart", "product": "tovuq go'shti", "pair_window_hours": 6, "name": scale_id,
             **(policy().get("scales", {}).get(scale_id) or {})}
 
 
 def t(kg: float) -> str:
     """12450 -> '12.450 t'"""
     return f"{kg / 1000:.3f} t"
+
+
+def kg_txt(kg: float) -> str:
+    """4250.5 -> '4 250.5 kg'"""
+    return f"{kg:,.1f}".replace(",", " ") + " kg"
 
 
 def norm_plate(p: str | None) -> str | None:
@@ -61,24 +66,36 @@ async def _reading(scale_id, weight_kg, photo_path, vehicle, source, note) -> di
     product = cfg.get("product")
     result: dict = {"scale_id": scale_id, "weight_kg": weight_kg}
 
-    if cfg["mode"] == "single":
+    if cfg["mode"] in ("single", "cart"):
+        # Arava bilan tortish: sof = brutto - bo'sh arava og'irligi (tara)
         kind = cfg.get("kind", "produced")
+        tare = float(cfg.get("tare_kg", 0) or 0)
+        net = round(max(0.0, weight_kg - tare), 1)
+        day0 = now().replace(hour=0, minute=0, second=0, microsecond=0)
         async with session() as db:
-            pm = ProductMovement(kind=kind, weight_kg=weight_kg, product=product, source="scale",
-                                 vehicle=vehicle, document_no=f"T-{scale_id}")
+            n_today = (await db.execute(select(func.count(Weighing.id)).where(
+                Weighing.scale_id == scale_id, Weighing.ts >= day0))).scalar_one()
+            cart_no = vehicle or str(n_today + 1)
+            pm = ProductMovement(kind=kind, weight_kg=net, product=product, source="scale",
+                                 vehicle=None, document_no=f"T-{scale_id}-{cart_no}")
             db.add(pm)
             await db.flush()
-            w = Weighing(scale_id=scale_id, weight_kg=weight_kg, stage="single", vehicle=vehicle,
-                         photo_path=photo_path, net_kg=weight_kg, direction=kind, product=product,
+            w = Weighing(scale_id=scale_id, weight_kg=weight_kg, stage="single", vehicle=cart_no,
+                         photo_path=photo_path, net_kg=net, direction=kind, product=product,
                          movement_id=pm.id, source=source, status="closed", note=note)
             db.add(w)
             await db.flush()
-            result.update(weighing_id=w.id, net_kg=weight_kg, stage="single")
-        label = {"produced": "hosil bo'ldi", "out": "chiqim", "in": "kirim", "waste": "brak"}.get(kind, kind)
-        text = (f"⚖️ <b>{html.escape(cfg['name'])}</b> #{result['weighing_id']}\n"
-                f"Og'irlik: <b>{t(weight_kg)}</b> ({weight_kg:.0f} kg) - {label}\n🕐 {now():%d.%m.%Y %H:%M}")
+            total = (await db.execute(select(func.coalesce(func.sum(Weighing.net_kg), 0)).where(
+                Weighing.scale_id == scale_id, Weighing.ts >= day0))).scalar_one()
+            result.update(weighing_id=w.id, net_kg=net, tare_kg=tare, stage="single", cart=cart_no,
+                          carts_today=n_today + 1, total_today_kg=total)
+        label = {"produced": "so'yilgan tovuq", "out": "chiqim", "in": "kirim", "waste": "brak"}.get(kind, kind)
+        text = (f"⚖️ <b>{html.escape(cfg['name'])}</b> - {n_today + 1}-arava\n"
+                f"Brutto: {weight_kg:.1f} kg" + (f" · arava: {tare:.0f} kg" if tare else "") +
+                f"\n<b>Sof: {net:.1f} kg</b> {label}\n"
+                f"Bugun jami: <b>{kg_txt(total)}</b> ({n_today + 1} arava) · {now():%H:%M}")
         await _post(text, photo_path)
-        await activity("tool", f"tarozi {cfg['name']}: {t(weight_kg)} {label}")
+        await activity("tool", f"tarozi: {n_today + 1}-arava, sof {net:.1f} kg (bugun {kg_txt(total)})")
         return result
 
     # --- ikki bosqichli: juftini topamiz

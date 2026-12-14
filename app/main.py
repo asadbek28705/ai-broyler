@@ -14,8 +14,7 @@ from app import scheduler
 from app.api import app as api_app
 from app.config import settings
 from app.db import init_db
-from app.telegram import bot as tg_bot
-from app.telegram import userbot
+from app import runtime
 
 
 async def main() -> None:
@@ -24,22 +23,13 @@ async def main() -> None:
     s = settings()
     await init_db()
 
-    tasks = []
-    ub = await userbot.start()
-    if ub:
-        tasks.append(ub.run_until_disconnected())
-    bot = await tg_bot.start()
-    if bot:
-        tasks.append(tg_bot.poll(bot))
-    if not ub and not bot:
-        logging.warning("Telegram ulanmagan - agent faqat [DRY] rejimda ishlaydi")
+    await runtime.start_all()
 
     sch = scheduler.build()
     sch.start()
 
     server = uvicorn.Server(uvicorn.Config(api_app, host=s.api_host, port=s.api_port, log_level="info"))
-    tasks.append(server.serve())
-    await asyncio.gather(*tasks)
+    await server.serve()
 
 
 if __name__ == "__main__":

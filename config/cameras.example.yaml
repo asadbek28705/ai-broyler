@@ -32,43 +32,13 @@ cameras:
     url: rtsp://admin:PAROL@192.168.1.66:554/Streaming/Channels/102
     zone_name: ombor_darvoza
     fps: 4
-    show_scales: [tarozi_1]                # jonli ko'rinishda tarozi og'irligi
-    detect_loitering: true
-    loitering_sec: 300
-    lines:
-      - name: darvoza
-        object: vehicle
-        points: [[0.0, 0.5], [1.0, 0.5]]
-        in_sign: -1
-    restricted:
-      - name: sovutgich
-        polygon: [[0.6, 0.2], [0.95, 0.2], [0.95, 0.8], [0.6, 0.8]]
-        allowed_hours: "07:00-19:00"     # bu vaqtdan tashqari odam ko'rinsa - ogohlantirish
-
-  # 4) So'yish sexi - ish vaqtida olomon/yig'ilish
-  - id: soyish_sexi
-    url: rtsp://admin:PAROL@192.168.1.67:554/Streaming/Channels/102
-    zone_name: soyish_sexi
-    fps: 2
-    crowd_threshold: 12
-    enabled: false
-
-# Tarozilar. Indikatorning RS-232 chiqishi USB-adapter (serial) yoki RS-232->Ethernet konvertor (tcp) orqali.
-# Og'irlik `stable_sec` soniya o'zgarmay tursa - kameradan rasm olinadi, tonna rasmga yoziladi va serverga ketadi.
-# Rejim (ikki bosqichli / bir martalik) config/policy.yaml -> scales da.
-scales:
-  - id: tarozi_1
-    name: Avtotarozi
-    source: tcp://192.168.1.80:4001        # yoki serial:///dev/ttyUSB0?baud=9600 (Windows: serial://COM3?baud=9600)
-    camera: ombor_darvoza                  # rasm shu kameradan olinadi
-    unit: kg
-    min_kg: 500                            # bundan kam - tarozi bo'sh
-    stable_sec: 3
-    tolerance_kg: 20
+    show_scales:
   - id: tarozi_sex
     name: Sex tarozisi
-    source: serial:///dev/ttyUSB1?baud=9600
-    camera: soyish_sexi
-    min_kg: 5
-    tolerance_kg: 0.2
-    enabled: false
+    source: serial:///dev/ttyUSB0?baud=9600   # yoki tcp://192.168.1.80:4001 (RS-232 -> Ethernet)
+    camera: soyish_sexi                       # rasm shu kameradan olinadi
+    unit: kg
+    min_kg: 5                                 # bundan kam - tarozi bo'sh
+    stable_sec: 3
+    tolerance_kg: 2
+    tare_kg: 42                               # bo'sh arava og'irligi (rasmga yoziladi)

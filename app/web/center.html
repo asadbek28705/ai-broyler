@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI markazi — Chorkesar AI</title>
+<link rel="stylesheet" href="/static/ui.css">
+<style>
+  .main { display: flex; flex-direction: column; overflow: hidden; }
+  .wrap { flex: 1; display: grid; grid-template-columns: 300px 1fr 340px; min-height: 0; }
+  .col { border-right: 1px solid var(--line); overflow: auto; padding: 14px; background: var(--bg2); }
+  .col.r { border-right: 0; border-left: 1px solid var(--line); }
+  .stage { position: relative; min-width: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .lbl { color: var(--mute); font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; margin: 4px 2px 10px; }
+  .ag { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 11px 12px; margin-bottom: 8px; cursor: pointer; transition: border-color .2s; }
+  .ag:hover { border-color: var(--line2); } .ag.sel { border-color: var(--acc); }
+  .ag .t { display: flex; align-items: center; gap: 10px; }
+  .ag .av { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font: 700 11px var(--mono); color: #fff; }
+  .ag .nm { font-weight: 600; } .ag .rl { color: var(--mute); font-size: 11.5px; }
+  .ag .st { margin-left: auto; }
+  .ag .now { margin-top: 8px; color: var(--ink2); font-size: 12.5px; min-height: 18px; }
+  .ag .ft { display: flex; justify-content: space-between; align-items: end; margin-top: 8px; color: var(--mute); font-size: 11.5px; }
+  .spark { display: flex; gap: 2px; align-items: end; height: 18px; }
+  .spark i { width: 4px; border-radius: 1px; background: var(--line2); }
+  .ev { padding: 9px 2px; border-bottom: 1px solid var(--line); }
+  .ev.new { animation: in .5s ease; }
+  @keyframes in { from { background: rgba(61,139,253,.12); } to { background: transparent; } }
+  .ev .h { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+  .ev .h b { font-weight: 600; } .ev .h .tm { margin-left: auto; color: var(--mute); font: 11px var(--mono); }
+  .ev .tx { color: var(--ink2); font-size: 12.5px; margin-top: 3px; }
+  .strip { display: grid; grid-template-columns: repeat(6, 1fr); border-bottom: 1px solid var(--line); background: var(--bg2); }
+  .strip div { padding: 10px 18px; border-right: 1px solid var(--line); }
+  .strip .l { color: var(--mute); font-size: 11px; } .strip .v { font: 600 17px var(--font); font-variant-numeric: tabular-nums; }
+  .legend { position: absolute; left: 14px; bottom: 12px; display: flex; gap: 14px; color: var(--mute); font-size: 11.5px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 18px; height: 2px; display: inline-block; }
+  @media (max-width: 1250px) { .wrap { grid-template-columns: 1fr; } .col { display: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side" id="side"></aside>
+  <div class="main">
+    <div class="top" id="top"><button class="btn" id="demo">Namoyish rejimi</button></div>
+    <div class="strip" id="strip"></div>
+    <div class="wrap">
+      <div class="col"><div class="lbl">AI agentlar</div><div id="agents"></div></div>
+      <div class="stage"><canvas id="cv"></canvas>
+        <div class="legend"><span><i style="background:#3d8bfd"></i>Ma'lumot oqimi</span><span><i style="background:#3fb67a"></i>Telegramga xabar</span><span><i style="background:#e5534b"></i>Rahbarga yetkazish</span></div>
+      </div>
+      <div class="col r"><div class="lbl">Jonli jurnal</div><div id="feed"></div></div>
+    </div>
+  </div>
+</div>
+<script src="/static/ui.js"></script>
+<script>
+renderShell("AI markazi", "Agentlar, ulangan tizimlar va ma'lumot oqimi - real vaqtda");
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+const AG_KEYS = ["nazoratchi", "buxgalter", "kuzatuvchi", "omborchi", "tahlilchi"];
+const SYSTEMS = [
+  ["telegram", "Telegram", "guruhlar va xodimlar"], ["xodimlar", "Xodimlar", "intizom, topshiriqlar"],
+  ["kamera", "Kameralar", "YOLO tahlil"], ["tarozi", "Tarozi", "aravalar, kg"],
+  ["ombor", "Ombor", "qoldiq, harakat"], ["buyurtma", "Buyurtmalar", "jo'natmalar"],
+  ["mijoz", "Mijozlar", "qarz, to'lovlar"], ["excel", "Excel", "hisobotlar"],
+];
+const LINKS = { nazoratchi: ["telegram", "xodimlar"], buxgalter: ["mijoz", "excel", "telegram"], kuzatuvchi: ["kamera", "xodimlar"],
+  omborchi: ["tarozi", "ombor", "buyurtma"], tahlilchi: ["excel", "ombor", "mijoz"] };
+const nodes = {};
+let AG = {}, FEED = [], seen = new Set(), selected = null, packets = [], demo = false;
+
+function layout() {
+  DPR = devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  const cx = W / 2, cy = H / 2 - 10, R1 = Math.min(W, H) * 0.22;
+  const RX = W / 2 - 80, RY = H / 2 - 50;   // tizim bloklari ekran ichida qolsin
+  nodes.core = { x: cx, y: cy };
+  AG_KEYS.forEach((k, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / AG_KEYS.length; nodes[k] = { x: cx + R1 * Math.cos(a), y: cy + R1 * Math.sin(a) }; });
+  SYSTEMS.forEach(([k], i) => { const a = -Math.PI / 2 + Math.PI / 8 + i * 2 * Math.PI / SYSTEMS.length; nodes[k] = { x: cx + RX * Math.cos(a), y: cy + RY * Math.sin(a) }; });
+}
+
+function edges() {
+  const e = [];
+  AG_KEYS.forEach(k => { e.push(["core", k]); (LINKS[k] || []).forEach(s => e.push([k, s])); });
+  return e;
+}
+
+function spawn(from, to, color, delay = 0) {
+  if (!nodes[from] || !nodes[to]) return;
+  packets.push({ from, to, t: -delay, color, speed: 0.7 + Math.random() * 0.3 });
+}
+function route(path, color) { path.slice(0, -1).forEach((p, i) => spawn(p, path[i + 1], color, i * 1.1)); }
+
+function classify(ev) {
+  const t = (ev.text || "").toLowerCase(), a = ev.agent;
+  const src = /tarozi|arava|tortish/.test(t) ? "tarozi" : /kamera|joyida|sovutgich|kirdi/.test(t) ? "kamera"
+    : /to'lov|qarz|chek/.test(t) ? "mijoz" : /buyurtma/.test(t) ? "buyurtma" : /ombor|qoldiq/.test(t) ? "ombor"
+    : /excel|statistika|hisobot/.test(t) ? "excel" : /topshiriq|uzr|yig'ilish/.test(t) ? "xodimlar" : null;
+  if (ev.state === "message" && ev.to) return route([a, "core", ev.to], "#a371f7");
+  if (src) route([src, a], "#3d8bfd");
+  if (ev.state === "escalating") return route([a, "core", "telegram"], "#e5534b");
+  if (/yubordi|yozdi|so'radi|xabar|eslat|yetkazdi|javob/.test(t) || ev.state === "tool") spawn(a, "telegram", "#3fb67a", src ? 1.2 : 0);
+}
+
+// ----------------------------------------------------------------- chizish
+function draw(now) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = "#0b0f14"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "rgba(125,136,150,.10)";
+  for (let x = 12; x < W; x += 24) for (let y = 12; y < H; y += 24) ctx.fillRect(x, y, 1, 1);
+  const g = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, Math.min(W, H) * 0.55);
+  g.addColorStop(0, "rgba(61,139,253,.07)"); g.addColorStop(1, "rgba(61,139,253,0)");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  // ulanishlar
+  for (const [a, b] of edges()) {
+    const A = nodes[a], B = nodes[b], busy = AG[a]?.busy || AG[b]?.busy, dim = selected && a !== selected && b !== selected;
+    ctx.strokeStyle = dim ? "rgba(45,57,71,.35)" : busy ? "rgba(61,139,253,.38)" : "rgba(45,57,71,.9)";
+    ctx.lineWidth = busy ? 1.4 : 1; ctx.setLineDash(a === "core" ? [] : [3, 4]);
+    ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // paketlar
+  packets = packets.filter(p => p.t < 1);
+  for (const p of packets) {
+    p.t += 0.016 * p.speed;
+    if (p.t < 0) continue;
+    const A = nodes[p.from], B = nodes[p.to], e = p.t < .5 ? 2 * p.t * p.t : 1 - Math.pow(-2 * p.t + 2, 2) / 2;
+    const x = A.x + (B.x - A.x) * e, y = A.y + (B.y - A.y) * e;
+    for (let k = 1; k <= 6; k++) {
+      const e2 = Math.max(0, e - k * 0.018);
+      ctx.fillStyle = hexA(p.color, 0.35 - k * 0.05);
+      ctx.beginPath(); ctx.arc(A.x + (B.x - A.x) * e2, A.y + (B.y - A.y) * e2, 2.6 - k * 0.3, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = p.color; ctx.shadowColor = p.color; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+  }
+
+  // tizimlar
+  ctx.textAlign = "center";
+  for (const [k, name, sub] of SYSTEMS) {
+    const n = nodes[k], w = 128, h = 44;
+    const active = packets.some(p => (p.from === k || p.to === k) && p.t > 0);
+    ctx.fillStyle = "#131a22"; ctx.strokeStyle = active ? "rgba(61,139,253,.8)" : "#2d3947"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(n.x - w / 2, n.y - h / 2, w, h, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = active ? "#3d8bfd" : "#3fb67a"; ctx.beginPath(); ctx.arc(n.x - w / 2 + 13, n.y - 6, 3, 0, 7); ctx.fill();
+    ctx.fillStyle = "#e6ebf1"; ctx.font = "600 12.5px Inter, system-ui"; ctx.textAlign = "left"; ctx.fillText(name, n.x - w / 2 + 23, n.y - 2);
+    ctx.fillStyle = "#7d8896"; ctx.font = "11px Inter, system-ui"; ctx.fillText(sub, n.x - w / 2 + 23, n.y + 13);
+    ctx.textAlign = "center";
+  }
+
+  // markaz
+  const c = nodes.core, pulse = 1 + 0.04 * Math.sin(now / 600);
+  hex(c.x, c.y, 44 * pulse, "#101722", "rgba(61,139,253,.55)");
+  hex(c.x, c.y, 34, "#0f1620", "rgba(61,139,253,.25)");
+  ctx.fillStyle = "#e6ebf1"; ctx.font = "700 13px Inter, system-ui"; ctx.fillText("CHORKESAR", c.x, c.y - 1);
+  ctx.fillStyle = "#3d8bfd"; ctx.font = "600 10.5px ui-monospace, Menlo, monospace"; ctx.fillText("AI CORE", c.x, c.y + 13);
+
+  // agentlar
+  for (const k of AG_KEYS) {
+    const n = nodes[k], a = AG[k] || {}, R = ROLE[k], r = 33, dim = selected && selected !== k;
+    ctx.globalAlpha = dim ? 0.4 : 1;
+    if (a.busy) {
+      const ph = (now / 1200) % 1;
+      ctx.strokeStyle = hexA(R.color, 0.35 * (1 - ph)); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(n.x, n.y, r + 4 + ph * 16, 0, 7); ctx.stroke();
+    }
+    ctx.fillStyle = "#121922"; ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, 7); ctx.fill();
+    ctx.strokeStyle = a.busy ? R.color : "#2d3947"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, 7); ctx.stroke();
+    if (a.busy) {
+      const s = now / 500; ctx.strokeStyle = R.color; ctx.lineWidth = 3; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.arc(n.x, n.y, r + 6, s, s + 1.1); ctx.stroke(); ctx.lineCap = "butt";
+    }
+    ctx.fillStyle = R.color; ctx.font = "700 14px ui-monospace, Menlo, monospace"; ctx.fillText(R.code, n.x, n.y + 5);
+    ctx.fillStyle = "#e6ebf1"; ctx.font = "600 12.5px Inter, system-ui"; ctx.fillText(R.name, n.x, n.y + r + 20);
+    const txt = a.busy ? (a.text || "ishlamoqda") : "kutish rejimi";
+    ctx.fillStyle = a.busy ? "#b8c2cf" : "#5e6977"; ctx.font = "11.5px Inter, system-ui";
+    ctx.fillText(txt.length > 30 ? txt.slice(0, 29) + "…" : txt, n.x, n.y + r + 36);
+    ctx.globalAlpha = 1;
+  }
+  requestAnimationFrame(draw);
+}
+function hex(x, y, r, fill, stroke) {
+  ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; ctx[i ? "lineTo" : "moveTo"](x + r * Math.cos(a), y + r * Math.sin(a)); }
+  ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke();
+}
+function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${Math.max(0, a)})`; }
+
+// ----------------------------------------------------------------- ma'lumot
+const STATE = { working: "ishlamoqda", tool: "ishlamoqda", message: "hamkasbiga yozmoqda", escalating: "rahbarga yetkazmoqda", meeting: "yig'ilishda", watching: "kuzatmoqda", idle: "kutish" };
+function renderSide(kpis) {
+  if (kpis) document.getElementById("strip").innerHTML = [["Ochiq topshiriqlar", kpis.open_tasks], ["Rahbar javobini kutmoqda", kpis.escalations],
+    ["Bugun chiqdi", kpis.meat_out_t + " t"], ["Do'konga kirdi", kpis.visitors], ["Debitor qarz", mln(kpis.receivables)], ["Kamera ogohlantirishi", kpis.alerts]]
+    .map(([l, v]) => `<div><div class="l">${l}</div><div class="v">${esc(v)}</div></div>`).join("");
+  const nowMs = Date.now();
+  document.getElementById("agents").innerHTML = AG_KEYS.map(k => {
+    const a = AG[k] || {}, R = ROLE[k];
+    const buckets = Array(12).fill(0);
+    FEED.filter(f => f.agent === k).forEach(f => { const m = (nowMs - new Date(f.ts)) / 60000 / 10; if (m < 12) buckets[11 - Math.floor(m)]++; });
+    const mx = Math.max(1, ...buckets);
+    return `<div class="ag ${selected === k ? "sel" : ""}" data-k="${k}"><div class="t"><div class="av" style="background:${R.color}">${R.code}</div>
+      <div><div class="nm">${R.name}</div><div class="rl">${esc((a.about || "").split(",")[0])}</div></div>
+      <span class="st tag ${a.state === "escalating" ? "bad" : a.busy ? "ok" : ""}">${STATE[a.state] || "kutish"}</span></div>
+      <div class="now">${esc(a.text || "—")}</div>
+      <div class="ft"><span>Bugun: <b style="color:var(--ink)">${a.done_today ?? 0}</b> ta amal</span>
+      <span class="spark" title="so'nggi 2 soat">${buckets.map(b => `<i style="height:${3 + 15 * b / mx}px;${b ? `background:${R.color}` : ""}"></i>`).join("")}</span></div></div>`;
+  }).join("");
+  const list = FEED.filter(f => !selected || f.agent === selected || f.to === selected).slice(0, 60);
+  const newest = list[0] && list[0].ts;
+  document.getElementById("feed").innerHTML = list.map(f => {
+    const R = ROLE[f.agent] || { name: f.agent, color: "#888" }, T = f.to && ROLE[f.to];
+    return `<div class="ev ${f.ts === newest && f.ts !== LAST_TOP ? "new" : ""}"><div class="h"><b style="color:${R.color}">${R.name}</b>${T ? `<span class="mute">→</span><b style="color:${T.color}">${T.name}</b>` : ""}
+      ${f.state === "escalating" ? '<span class="tag bad">rahbarga</span>' : ""}<span class="tm">${hm(f.ts)}</span></div><div class="tx">${esc(f.text)}</div></div>`;
+  }).join("") || '<div class="empty">Hozircha harakat yo\'q</div>';
+  LAST_TOP = newest;
+}
+let LAST_TOP = null;
+document.getElementById("agents").onclick = (e) => { const el = e.target.closest(".ag"); if (!el) return; selected = selected === el.dataset.k ? null : el.dataset.k; renderSide(); };
+
+async function load(first) {
+  if (demo) return;
+  try {
+    const d = await api("/api/office");
+    d.agents.forEach(a => { AG[a.key] = { ...a, busy: a.state !== "idle" }; });
+    const fresh = d.feed.filter(f => !seen.has(f.ts + f.agent + f.text));
+    d.feed.forEach(f => seen.add(f.ts + f.agent + f.text));
+    FEED = d.feed;
+    if (!first) fresh.reverse().forEach((f, i) => setTimeout(() => classify(f), i * 700));
+    renderSide(d.kpis);
+  } catch (e) { console.warn(e); }
+}
+
+// fon "yurak urishi": band agentlar tizimlari bilan ma'lumot almashadi
+setInterval(() => { for (const k of AG_KEYS) if (AG[k]?.busy && Math.random() < .5) { const s = LINKS[k][Math.floor(Math.random() * LINKS[k].length)]; Math.random() < .5 ? spawn(s, k, "#3d8bfd") : spawn("core", k, "#58a6ff"); } }, 1400);
+setInterval(() => { const k = AG_KEYS[Math.floor(Math.random() * 5)]; spawn(k, "core", "#4b5866"); }, 2600);
+
+// ----------------------------------------------------------------- namoyish
+const SCRIPT = [
+  ["kuzatuvchi", "tool", "Sardor Yusupov 12 daqiqadan beri joyida yo'q - so'radi"],
+  ["buxgalter", "tool", "to'lovni yozdi: 2 000 000 so'm - Ali aka, qarz 8 000 000 so'm qoldi"],
+  ["omborchi", "tool", "tarozi: 7-arava, sof 452.5 kg (bugun 3 120 kg)"],
+  ["kuzatuvchi", "message", "Sovutgichdan 3 yashik olib chiqildi, chiqim yozuvi bormi?", "omborchi"],
+  ["nazoratchi", "tool", "topshiriq holatini so'radi: akt sverka"],
+  ["nazoratchi", "escalating", "Sardor 3 marta javob bermadi - bo'lim boshlig'iga yetkazdi"],
+  ["tahlilchi", "tool", "kunlik Excel hisobot tayyorladi"],
+  ["buxgalter", "tool", "chekni o'qidi: 5 400 000 so'm, Vali Market"],
+  ["omborchi", "tool", "buyurtma qabul qildi: 3 t, ertaga 08:00"],
+  ["tahlilchi", "message", "Bugungi chiqim 18.2 t (kecha 16.9 t)", "buxgalter"],
+];
+let di = 0, dtm = null;
+document.getElementById("demo").onclick = () => {
+  demo = !demo; document.getElementById("demo").classList.toggle("pri", demo);
+  if (!demo) { clearInterval(dtm); load(true); return; }
+  const step = () => {
+    const [k, st, text, to] = SCRIPT[di++ % SCRIPT.length];
+    AG_KEYS.forEach(x => { if (x === k) AG[x] = { ...(AG[x] || {}), state: st, busy: true, text, done_today: (AG[x]?.done_today || 0) + 1 }; else if (Math.random() < .3) AG[x] = { ...(AG[x] || {}), state: "idle", busy: false }; });
+    const ev = { ts: new Date().toISOString(), agent: k, state: st, text, to };
+    FEED.unshift(ev); FEED = FEED.slice(0, 60); classify(ev); renderSide();
+  };
+  step(); dtm = setInterval(step, 2600);
+};
+
+addEventListener("resize", layout);
+layout(); load(true); setInterval(load, 3000); requestAnimationFrame(draw);
+if (new URLSearchParams(location.search).get("demo")) setTimeout(() => document.getElementById("demo").click(), 400);
+</script>
+</body>
+</html>

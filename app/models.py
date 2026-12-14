@@ -385,7 +385,7 @@ class Weighing(Base):
     __tablename__ = "weighings"
     id: Mapped[int] = mapped_column(primary_key=True)
     ts: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
-    scale_id: Mapped[str] = mapped_column(String(40), default="tarozi_1")
+    scale_id: Mapped[str] = mapped_column(String(40), default="tarozi_sex")
     weight_kg: Mapped[float] = mapped_column(Float)
     # first (birinchi tortish), second (ikkinchi), single (bir martalik, masalan sex tarozisi)
     stage: Mapped[str] = mapped_column(String(10), default="single")
