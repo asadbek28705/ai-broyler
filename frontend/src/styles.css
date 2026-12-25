@@ -297,3 +297,6 @@ table.people td { vertical-align: middle; }
   .att-row { padding: 12px; }
 }
 @media (max-width: 860px) { table.people td:empty { display: none; } }
+.main .o3 { height: calc(100vh - 120px); }
+@media (max-width: 860px) { .main .o3 { height: calc(100svh - 100px); } }
+.o3 { color: var(--ink); }

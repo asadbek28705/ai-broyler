@@ -11,6 +11,7 @@ const P: Record<string, string> = {
   logout: "M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9",
   download: "M12 3v12M7 10l5 5 5-5M5 21h14",
   plus: "M12 5v14M5 12h14",
+  office: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 8v5M21 8v5M12 13v8",
   depts: "M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M10 21v-4h4v4",
   reports: "M9 4h6v3H9zM7 5H5v16h14V5h-2M8.5 12.5l2 2 4-4M8.5 17h7",
   logo: "M7 6h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM9.5 3v3M14.5 3v3M9.5 18v3M14.5 18v3M3 9.5h3M3 14.5h3M18 9.5h3M18 14.5h3M10 14.5l2-5 2 5M10.6 13h2.8",

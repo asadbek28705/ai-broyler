@@ -12,6 +12,7 @@ import Soon from "./pages/Soon";
 import { Department, Departments } from "./pages/Departments";
 import Reports from "./pages/Reports";
 import People from "./pages/People";
+import Office from "./pages/Office";
 
 function App() {
   const { me, loading } = useAuth();
@@ -25,6 +26,7 @@ function App() {
       <Route path="/bolimlar/:id" element={<Department />} />
       <Route path="/hisobotlar" element={<Reports />} />
       <Route path="/xodimlar" element={<People />} />
+      <Route path="/ofis" element={<Office />} />
       {NAV.filter((n) => !n.ready).map((n) => <Route key={n.to} path={n.to} element={<Soon titleKey={n.key} />} />)}
       <Route path="*" element={<Today />} />
     </Routes>

@@ -13,7 +13,7 @@ type Office = { agents: Agent[]; feed: FeedItem[] };
 
 export default function Agents() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<"office" | "agents">("office");
+  const [tab, setTab] = useState<"office" | "agents">("agents");
   const { data } = usePoll<Office>(tab === "agents" ? "/api/office" : null, 5000);
   const [sel, setSel] = useState<string | null>(null);
   return (

@@ -15,6 +15,7 @@ export const NAV: { to: string; icon: string; key: string; ready: boolean }[] = 
   { to: "/bolimlar", icon: "depts", key: "nav.departments", ready: true },
   { to: "/hisobotlar", icon: "reports", key: "nav.reports", ready: true },
   { to: "/xodimlar", icon: "staff", key: "nav.staff", ready: true },
+  { to: "/ofis", icon: "office", key: "nav.office", ready: true },
   { to: "/agentlar", icon: "agents", key: "nav.agents", ready: true },
   // Ma'lumot kelganda ochiladi (hozircha menyuda ko'rinmaydi)
   { to: "/savdo", icon: "sales", key: "nav.sales", ready: false },
