@@ -329,3 +329,14 @@ table.people td { vertical-align: middle; }
   .rd-table td { display: table-cell; border-top: 1px solid var(--line); padding: 6px 10px; }
   .rd-table td[data-l]::before { content: none; }
 }
+
+/* 3D ofis: zamonaviy xona yorliqlari va figuralar */
+.o3-room { background: rgba(15,20,27,.78); border: 1px solid rgba(255,255,255,.1); border-radius: 99px; padding: 4px 10px 4px 12px; backdrop-filter: blur(8px); text-shadow: none; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+.o3-room span { color: #f2f5f8; }
+.o3-room em { background: rgba(255,255,255,.14); color: #fff; }
+.o3-label { background: rgba(255,255,255,.94); color: #1f2328; border-color: rgba(0,0,0,.08); box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+.o3-label small { color: #66707c; }
+.o3-label.o3-agent { background: rgba(15,20,27,.85); color: #eceef1; }
+.o3-label.o3-agent small { color: #9aa4b0; }
+.o3-panel .md { color: var(--ink2); }
+.o3-panel .md h4 { color: var(--ink); }

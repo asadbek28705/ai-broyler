@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 // ------------------------------------------------------------------ ma'lumot turlari (API /api/office/company)
 export type Note = { topic: string; label: string; answer: string };
@@ -33,11 +34,12 @@ const SPEED = 2.4;
 const PS = 1.3;        // odam o'lchami (ko'rinishi uchun biroz kattaroq)     // yurish tezligi, m/s
 
 const C = {
-  bg: 0x0b0f14, slab: 0x161d26, corridor: 0x2a3340, floor: 0x323d4b, floorExec: 0x37404f, floorHall: 0x3a3f4a,
-  floorAI: 0x262f42, frame: 0x3a4757, glass: 0x9cc3e8, desk: 0xc9ccd1, deskLeg: 0x2a323d, chair: 0x232b36,
-  screen: 0x6fa8ff, skin: [0xe0b896, 0xc99a74, 0xb5835f, 0xd7a983], hair: [0x1d1a18, 0x2b2420, 0x3a2f27, 0x151515],
-  shirt: [0x4a7bc0, 0x4f9a74, 0xb0834f, 0x7b8494, 0xb25a54, 0x3f98b0, 0x8576c0], suit: 0x2e3d5c, pants: 0x30363f,
-  ok: 0x3fb67a, warn: 0xd6a23a, info: 0x58a6ff, idle: 0x5d6a7a,
+  bg: 0x0f141b, slab: 0xe4e7ea, corridor: 0xc9cfd6, floor: 0xd8c3a5, floorExec: 0xc9b08e, floorHall: 0xb79a78,
+  floorAI: 0x1d2433, frame: 0x1f242b, glass: 0xbfe0ff, desk: 0xf4f5f6, deskLeg: 0x2b3038, chair: 0x2a2f37,
+  screen: 0x6fa8ff, skin: [0xf1c9a5, 0xe0ac85, 0xc88f68, 0xa8714f, 0xeab894], hair: [0x1d1a18, 0x2b2420, 0x4a3426, 0x151515, 0x6b4a32],
+  shirt: [0x3f7fd9, 0x2fa37a, 0xe08a3c, 0x6b7685, 0xd0525a, 0x2b9fc1, 0x8a6fd6, 0xf2f2f2], suit: 0x1f2a44, pants: 0x2a3140,
+  ok: 0x2fbf7a, warn: 0xf0a43a, info: 0x3d8bfd, idle: 0x8a96a6,
+  dept: [0x3d8bfd, 0x2fbf7a, 0xf0a43a, 0xe0525a, 0x8a6fd6, 0x23b0c9, 0xd9709c, 0x7fae3a, 0xc98a3a, 0x5b7bd6, 0x45b39c, 0xb86ad1],
 };
 
 type V2 = { x: number; z: number };
@@ -51,6 +53,8 @@ class Walker {
   group = new THREE.Group();
   body: THREE.Group;
   legs: THREE.Mesh[] = [];
+  arms: THREE.Group[] = [];
+  badgeColor = 0x3d8bfd;
   ring: THREE.Mesh;
   label: CSS2DObject;
   labelEl: HTMLDivElement;
@@ -61,47 +65,81 @@ class Walker {
   target: Slot | null = null;
   fade = 1;
   removing = false;
-  constructor(public person: Person, ringColor: number) {
+  constructor(public person: Person, ringColor: number, badge?: number) {
+    if (badge != null) this.badgeColor = badge;
     const h = person.id * 2654435761;
     const pick = <T,>(a: T[], k: number) => a[Math.abs(h >> k) % a.length];
     const shirtCol = person.is_director ? C.suit : pick(C.shirt, 3);
     const mat = (c: number, r = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0.05 });
     this.body = new THREE.Group();
-    for (const s of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.62, 4, 10), mat(C.pants));
-      leg.position.set(0.11 * s, 0.4, 0);
-      leg.castShadow = true;
-      this.legs.push(leg);
+    const skin = mat(pick(C.skin, 5), 0.5), hairM = mat(pick(C.hair, 7), 0.85);
+    const pantsM = mat(person.is_director ? 0x1b2335 : C.pants, 0.7), shoeM = mat(0x16181c, 0.4);
+    const shirtM = new THREE.MeshPhysicalMaterial({ color: shirtCol, roughness: 0.55, sheen: 0.6, sheenColor: new THREE.Color(0xffffff) });
+    const cast = (m: THREE.Mesh) => { m.castShadow = true; return m; };
+    // oyoqlar (son + poyabzal) - yurganda tebranadi
+    for (const sx of [-1, 1]) {
+      const leg = new THREE.Group();
+      leg.position.set(0.1 * sx, 0.78, 0);
+      const thigh = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.58, 4, 12), pantsM));
+      thigh.position.y = -0.36; leg.add(thigh);
+      const shoe = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.12, 4, 10), shoeM));
+      shoe.rotation.x = Math.PI / 2; shoe.position.set(0, -0.73, 0.05); leg.add(shoe);
+      this.legs.push(leg as unknown as THREE.Mesh);
       this.body.add(leg);
     }
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.5, 6, 14), mat(shirtCol, 0.6));
-    torso.position.y = 1.08;
-    torso.scale.set(1, 1, 0.72);
-    torso.castShadow = true;
-    this.body.add(torso);
-    if (person.is_director) {   // oq ko'ylak yoqasi
-      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.02), mat(0xe9edf2, 0.5));
-      collar.position.set(0, 1.28, 0.155);
-      this.body.add(collar);
+    // gavda: yelkasi kengroq, beli torroq
+    const torsoGeo = new THREE.LatheGeometry([
+      new THREE.Vector2(0.0, 0), new THREE.Vector2(0.17, 0.0), new THREE.Vector2(0.19, 0.12), new THREE.Vector2(0.2, 0.32),
+      new THREE.Vector2(0.235, 0.5), new THREE.Vector2(0.235, 0.56), new THREE.Vector2(0.17, 0.64), new THREE.Vector2(0.06, 0.67),
+    ], 24);
+    const torso = cast(new THREE.Mesh(torsoGeo, shirtM));
+    torso.position.y = 0.78; torso.scale.set(1, 1, 0.68); this.body.add(torso);
+    if (person.is_director) {   // oq ko'ylak + qizil galstuk
+      const shirtV = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.24, 3), mat(0xf4f6f8, 0.5));
+      shirtV.rotation.x = Math.PI; shirtV.position.set(0, 1.33, 0.142); shirtV.scale.z = 0.25; this.body.add(shirtV);
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.26, 0.015), mat(0xd0101a, 0.45));
+      tie.position.set(0, 1.25, 0.158); this.body.add(tie);
+    } else {   // bo'lim rangidagi beyjik
+      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 0.012), new THREE.MeshBasicMaterial({ color: this.badgeColor, toneMapped: false }));
+      badge.position.set(0.09, 1.22, 0.16); this.body.add(badge);
     }
-    for (const s of [-1, 1]) {
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.46, 4, 8), mat(shirtCol, 0.6));
-      arm.position.set(0.28 * s, 1.07, 0);
-      arm.rotation.z = 0.08 * s;
-      arm.castShadow = true;
+    // qo'llar (yelkadan osilib turadi, yurganda tebranadi)
+    for (const sx of [-1, 1]) {
+      const arm = new THREE.Group();
+      arm.position.set(0.255 * sx, 1.36, 0);
+      const up = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.44, 4, 10), shirtM));
+      up.position.y = -0.26; arm.add(up);
+      const hand = cast(new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), skin));
+      hand.position.y = -0.55; arm.add(hand);
+      arm.rotation.z = 0.06 * sx;
+      this.arms.push(arm);
       this.body.add(arm);
     }
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 20, 16), mat(pick(C.skin, 5), 0.55));
-    head.position.y = 1.55;
-    head.castShadow = true;
-    this.body.add(head);
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.152, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), mat(pick(C.hair, 7), 0.9));
-    hair.position.y = 1.565;
-    hair.rotation.x = -0.25;
-    this.body.add(hair);
+    // bo'yin va bosh (biroz kattaroq - zamonaviy uslub)
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.1, 12), skin);
+    neck.position.y = 1.48; this.body.add(neck);
+    const head = cast(new THREE.Mesh(new THREE.SphereGeometry(0.165, 28, 22), skin));
+    head.position.y = 1.66; head.scale.set(0.95, 1.05, 0.98); this.body.add(head);
+    for (const ex of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.019, 10, 8), mat(0x15171b, 0.3));
+      eye.position.set(0.055 * ex, 1.68, 0.148); this.body.add(eye);
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), skin);
+      ear.position.set(0.16 * ex, 1.66, 0); ear.scale.set(0.5, 1, 0.8); this.body.add(ear);
+    }
+    const style = Math.abs(h >> 11) % 3;
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.175, 28, 16, 0, Math.PI * 2, 0, Math.PI * (style === 2 ? 0.62 : 0.5)), hairM);
+    cap.position.y = 1.685; cap.rotation.x = -0.32; cast(cap); this.body.add(cap);
+    if (style === 1) {   // yon tomonga taralgan
+      const fr = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.16, 4, 8), hairM);
+      fr.rotation.z = Math.PI / 2; fr.position.set(0.03, 1.81, 0.1); this.body.add(fr);
+    }
+    if (style === 2) {   // orqada tugilgan soch
+      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 12), hairM);
+      bun.position.set(0, 1.74, -0.17); this.body.add(bun);
+    }
     this.group.add(this.body);
 
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.44, 40),
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 48),
       new THREE.MeshBasicMaterial({ color: ringColor, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.position.y = 0.02;
@@ -110,7 +148,7 @@ class Walker {
     this.labelEl = document.createElement("div");
     this.labelEl.className = "o3-label";
     this.label = new CSS2DObject(this.labelEl);
-    this.label.position.set(0, 2.0, 0);
+    this.label.position.set(0, 2.15, 0);
     this.group.add(this.label);
     this.group.traverse((o) => (o.userData.personId = person.id));
     this.update(person, ringColor);
@@ -135,6 +173,8 @@ class Walker {
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+const deptColor = (id: number) => C.dept[Math.abs(id) % C.dept.length];
 
 function ringColorFor(p: Person) {
   if (p.is_director) return C.info;
@@ -181,15 +221,15 @@ export class OfficeWorld {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.25;
+    this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     host.appendChild(this.renderer.domElement);
     this.labels = new CSS2DRenderer();
     this.labels.domElement.className = "o3-labels";
     host.appendChild(this.labels.domElement);
 
-    this.scene.background = new THREE.Color(C.bg);
-    this.scene.fog = new THREE.Fog(C.bg, 70, 160);
+    this.scene.background = skyGradient();
+    this.scene.fog = new THREE.Fog(0x1a2230, 110, 230);
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.5, 400);
     this.camera.position.set(42, 44, 48);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -200,18 +240,23 @@ export class OfficeWorld {
     this.controls.maxDistance = 130;
     this.controls.screenSpacePanning = false;
 
-    const hemi = new THREE.HemisphereLight(0xdfe9ff, 0x2a303a, 1.7);
+    // zamonaviy ko'rinish: xona muhitidan yumshoq aks-sado (shisha, metall, stol ustlari)
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    pm.dispose();
+    const hemi = new THREE.HemisphereLight(0xf2f6ff, 0x8a8f96, 0.9);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff6ea, 2.4);
+    const sun = new THREE.DirectionalLight(0xfff3e2, 2.1);
     sun.position.set(-30, 60, 25);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(3072, 3072);
+    sun.shadow.radius = 4;
     const sc = sun.shadow.camera;
     sc.left = -45; sc.right = 45; sc.top = 60; sc.bottom = -60; sc.near = 10; sc.far = 160;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.02;
     this.scene.add(sun);
-    const fill = new THREE.DirectionalLight(0x9db8ff, 0.7);
+    const fill = new THREE.DirectionalLight(0xbfd4ff, 0.45);
     fill.position.set(40, 30, -30);
     this.scene.add(fill);
 
@@ -247,7 +292,7 @@ export class OfficeWorld {
       alive.add(pid);
       let w = this.walkers.get(pid);
       if (!w) {
-        w = new Walker(p, ringColorFor(p));
+        w = new Walker(p, ringColorFor(p), slot.room.dept ? deptColor(slot.room.dept.id) : 0x3d8bfd);
         this.walkers.set(pid, w);
         this.scene.add(w.group);
         if (this.first || seen.has(pid)) {
@@ -317,17 +362,18 @@ export class OfficeWorld {
 
   private deskSlots(r: RoomGeo): { head: { u: number; v: number }; staff: { u: number; v: number }[] } {
     const staff: { u: number; v: number }[] = [];
-    for (let u = -r.lu / 2 + 4.6; u <= r.lu / 2 - 2.4; u += 2.6)
-      for (let v = -r.lv / 2 + 2; v <= r.lv / 2 - 1.9; v += 2.5) staff.push({ u, v });
+    const n = r.dept?.staff.length ?? 0;
+    // ko'p xodimli bo'lim - zich "bench" stollar (har kimga o'z joyi)
+    const [u0, du, dv, pv] = n > 6 ? [-r.lu / 2 + 3.8, 1.75, 1.55, 1.3] : [-r.lu / 2 + 4.6, 2.6, 2.5, 2];
+    for (let u = u0; u <= r.lu / 2 - 1.5; u += du)
+      for (let v = -r.lv / 2 + pv; v <= r.lv / 2 - pv + 0.1; v += dv) staff.push({ u, v });
     return { head: { u: -r.lu / 2 + 2.2, v: 0 }, staff };
   }
-
   private meetingActive(m: Meeting) {
     if (!m) return false;
     const t = new Date(m.starts_at).getTime(), n = Date.now();
     return n >= t - 15 * 60e3 && n <= t + 90 * 60e3;
   }
-
   private assignSlots(d: Company): Map<number, Slot> {
     const out = new Map<number, Slot>();
     const exec = this.rooms.find((r) => r.kind === "exec")!;
@@ -335,19 +381,20 @@ export class OfficeWorld {
     d.directors.forEach((p, i) => {
       const v = (i - (d.directors.length - 1) / 2) * 3.2;
       const w = this.toWorld(exec, -exec.lu / 2 + 1.3, v);
-      out.set(p.id, { room: exec, x: w.x, z: w.z, face: this.faceU(exec) });
+      out.set(p.id, { room: exec, x: w.x, z: w.z, face: this.faceU(exec), seated: true });
     });
     for (const r of this.rooms) {
       if (r.kind !== "dept" || !r.dept) continue;
       const s = this.deskSlots(r);
       if (r.dept.head) {
         const w = this.toWorld(r, s.head.u - 0.9, s.head.v);
-        out.set(r.dept.head.id, { room: r, x: w.x, z: w.z, face: this.faceU(r) });
+        out.set(r.dept.head.id, { room: r, x: w.x, z: w.z, face: this.faceU(r), seated: true });
       }
       r.dept.staff.forEach((p, i) => {
-        const sl = s.staff[i] ?? { u: r.lu / 2 - 1.2, v: -r.lv / 2 + 1 + (i - s.staff.length) * 0.9 };
+        const k = i - s.staff.length;   // stol yetmasa - eshik yonida tartibli turishadi
+        const sl = s.staff[i] ?? { u: r.lu / 2 - 0.6 - (k % 3) * 0.75, v: -r.lv / 2 + 0.9 + Math.floor(k / 3) * 0.8 };
         const w = this.toWorld(r, sl.u - 0.75, sl.v);
-        out.set(p.id, { room: r, x: w.x, z: w.z, face: this.faceU(r) });
+        out.set(p.id, { room: r, x: w.x, z: w.z, face: this.faceU(r), seated: i < s.staff.length });
       });
     }
     // yig'ilish vaqti: "kelaman" deganlar zalga o'tadi
@@ -457,7 +504,13 @@ export class OfficeWorld {
       fl.userData.roomId = r.id;
       this.floorMeshes.push(fl);
       // rang chizig'i eshik oldida
-      const acc = r.kind === "exec" ? 0x58a6ff : r.kind === "ai" ? 0x8b7bff : r.kind === "hall" ? 0xd6a23a : r.dept?.pending ? 0x5d6a7a : 0x3fb67a;
+      const acc = r.kind === "exec" ? 0x3d8bfd : r.kind === "ai" ? 0x8b7bff : r.kind === "hall" ? 0xf0a43a : r.dept?.pending ? 0x8a96a6 : deptColor(r.dept!.id);
+      if (r.kind === "dept" || r.kind === "exec") {   // bo'lim rangidagi gilam
+        const rw = (Math.abs(Math.cos(r.rot)) > 0.5 ? r.lu : r.lv) * 0.62, rd = (Math.abs(Math.cos(r.rot)) > 0.5 ? r.lv : r.lu) * 0.62;
+        const rug = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.012, rd), new THREE.MeshStandardMaterial({ color: acc, roughness: 0.95, transparent: true, opacity: 0.22 }));
+        const rc = this.toWorld(r, -0.6, 0);
+        rug.position.set(rc.x, 0.075, rc.z); rug.receiveShadow = true; g.add(rug);
+      }
       const p = this.toWorld(r, r.lu / 2 - 0.25, 0);
       const strip = box(g, Math.abs(Math.cos(r.rot)) > 0.5 ? 0.08 : r.lv - 1, 0.012, Math.abs(Math.cos(r.rot)) > 0.5 ? r.lv - 1 : 0.08, p.x, 0.08, p.z, acc, 0.3, false);
       (strip.material as THREE.MeshStandardMaterial).emissive.setHex(acc);
@@ -747,7 +800,9 @@ export class OfficeWorld {
       w.phase += dt * (moving ? 9 : 1.4);
       const sw = moving ? Math.sin(w.phase) * 0.55 : 0;
       w.legs[0].rotation.x = sw; w.legs[1].rotation.x = -sw;
-      w.body.position.y = moving ? Math.abs(Math.sin(w.phase)) * 0.04 : w.seatedNow ? -0.42 : 0;
+      if (w.arms.length) { w.arms[0].rotation.x = -sw * 0.8; w.arms[1].rotation.x = sw * 0.8; }
+      if (w.seatedNow && !moving) { w.legs[0].rotation.x = w.legs[1].rotation.x = -1.35; w.arms.forEach((a) => (a.rotation.x = -0.6)); }
+      w.body.position.y = moving ? Math.abs(Math.sin(w.phase)) * 0.04 : w.seatedNow ? -0.3 : 0;
       w.body.scale.y = moving ? 1 : 1 + Math.sin(w.phase) * 0.008;
       const sel = this.selectedId === pid, hov = this.hoverId === pid;
       const pulse = w.person.onboarding && w.person.onboarding.status !== "done" ? 0.55 + 0.35 * Math.sin(t * 3 + pid) : 0.85;
@@ -786,6 +841,17 @@ export class OfficeWorld {
 }
 
 // ------------------------------------------------------------------ yordamchi geometriya
+function skyGradient() {
+  const c = document.createElement("canvas");
+  c.width = 2; c.height = 512;
+  const x = c.getContext("2d")!;
+  const g = x.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, "#2a3446"); g.addColorStop(0.55, "#161d29"); g.addColorStop(1, "#0d1118");
+  x.fillStyle = g; x.fillRect(0, 0, 2, 512);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 function std(color: number, roughness = 0.7, metalness = 0.05) {
   return new THREE.MeshStandardMaterial({ color, roughness, metalness });
 }
@@ -806,19 +872,19 @@ function glassWall(g: THREE.Group, ax: number, az: number, bx: number, bz: numbe
   const ang = Math.atan2(bx - ax, bz - az);
   const mx = (ax + bx) / 2, mz = (az + bz) / 2;
   const glass = new THREE.Mesh(new THREE.BoxGeometry(0.05, WALL_H, len),
-    new THREE.MeshStandardMaterial({ color: C.glass, transparent: true, opacity: 0.1, roughness: 0.05, metalness: 0.2, depthWrite: false }));
+    new THREE.MeshPhysicalMaterial({ color: C.glass, transparent: true, opacity: 0.16, roughness: 0.03, metalness: 0, reflectivity: 0.6, clearcoat: 1, depthWrite: false }));
   glass.position.set(mx, WALL_H / 2, mz);
   glass.rotation.y = ang;
   g.add(glass);
   const fm = std(C.frame, 0.35, 0.6);
   for (const y of [0.05, WALL_H]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.08, len), fm);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, len), fm);
     rail.position.set(mx, y, mz); rail.rotation.y = ang; rail.castShadow = y > 1; g.add(rail);
   }
   const posts = Math.max(1, Math.round(len / 3));
   for (let i = 0; i <= posts; i++) {
     const k = i / posts;
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, WALL_H, 0.08), fm);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, WALL_H, 0.05), fm);
     post.position.set(ax + (bx - ax) * k, WALL_H / 2, az + (bz - az) * k);
     post.castShadow = true;
     g.add(post);

@@ -1,4 +1,5 @@
 // 3D ofis sahifasi: sahna + o'ng panel (tanlangan odam/xona), xonalar ro'yxati, yangi kelganlar xabari.
+import { md } from "../lib/overview";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePoll } from "../lib/hooks";
 import { OfficeWorld, type Company, type Person, type Selection } from "./world";
@@ -166,7 +167,7 @@ function RoomCard({ r }: { r: RoomView }) {
     <div>
       <div className="o3-pk">{r.kind}</div>
       <h3>{r.title}</h3>
-      {r.profile && <p className="o3-sub" style={{ whiteSpace: "pre-wrap" }}>{r.profile}</p>}
+      {r.profile && <div className="o3-sub md" dangerouslySetInnerHTML={{ __html: md(r.profile) }} />}
       {r.meeting !== undefined && (
         r.meeting ? (
           <>
