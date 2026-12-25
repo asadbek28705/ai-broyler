@@ -52,6 +52,16 @@ async def refresh_group_read_status(om: OutboundMessage) -> None:
         log.debug("read participants olinmadi: %s", e)
 
 
+def _plain(text: str | None) -> str:
+    """Telegram HTML belgilarisiz oddiy matn (eskalatsiya matnlari uchun)."""
+    import html
+    import re
+    t = text or ""
+    for _ in range(2):
+        t = html.unescape(re.sub(r"<[^>]+>", "", t))
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", t)).strip()
+
+
 async def check_outbound() -> None:
     s = settings()
     async with session() as db:
@@ -77,9 +87,14 @@ async def check_outbound() -> None:
 
         name = mention(emp)
         if level + 1 >= max_n:
+            if emp.is_director or om.kind == "escalation":
+                # Rahbar javob bermasa - o'ziga o'zi eskalatsiya qilinmaydi (aks holda zanjir bo'lib ketadi)
+                async with session() as db:
+                    (await db.get(OutboundMessage, om.id)).resolved = True
+                continue
             await escalation.escalate(
                 "no_reply",
-                f"{max_n} marta eslatildi, javob yo'q. Xabar: \"{om.text[:300]}\""
+                f"{max_n} marta eslatildi, javob yo'q. Xabar: \"{_plain(om.text)[:220]}\""
                 + (f"\nO'qigan: {om.read_at:%H:%M}" if om.read_at else "\nXabarni o'qimagan."),
                 subject_employee_id=emp.id, ref_type="outbound", ref_id=om.id)
             async with session() as db:

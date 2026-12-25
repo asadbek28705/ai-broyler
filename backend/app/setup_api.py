@@ -495,6 +495,13 @@ async def call_employees(p: CallEmployeesIn):
     return [await t_call_employee(ctx, {"employee_id": i, "purpose": p.purpose}) for i in p.employee_ids]
 
 
+@router.post("/backfill")
+async def backfill_missed(hours: float = 48, dry: bool = False):
+    """Agent o'chiq paytda kelgan javobsiz xabarlarni Telegramdan olib, agentga beradi."""
+    from app.telegram.userbot import backfill
+    return {"items": await backfill(hours=hours, dry=dry)}
+
+
 @router.post("/replay/{inbound_id}")
 async def replay_inbound(inbound_id: int):
     """Javobsiz qolgan kiruvchi xabarni (masalan, internet uzilganda) agentga qayta berish."""

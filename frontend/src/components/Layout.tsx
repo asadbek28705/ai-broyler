@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { useI18n, type Lang } from "../i18n";
 import { useAuth } from "../lib/auth";
 import { usePoll } from "../lib/hooks";
@@ -38,9 +38,18 @@ export function Layout({ title, sub, actions, children }: { title: string; sub?:
   useEffect(() => {
     document.title = `${title} — ${t("app.name")}`;
   }, [title, t]);
+  const [menu, setMenu] = useState(false);
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || "light");
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem("theme", theme); } catch { /* */ }
+  }, [theme]);
+  const loc = useLocation();
+  useEffect(() => setMenu(false), [loc.pathname]);
   const dot = (ok: boolean | undefined) => <span className={`dot ${ok ? "ok" : "bad"}`} />;
   return (
-    <div className="app">
+    <div className={`app${menu ? " menu-open" : ""}`}>
+      <div className="scrim" onClick={() => setMenu(false)} />
       <aside className="side">
         <div className="brand">
           <div className="logo"><span style={{ color: "#fff" }}><Icon name="logo" /></span></div>
@@ -73,11 +82,17 @@ export function Layout({ title, sub, actions, children }: { title: string; sub?:
             </div>
             <button className="btn" title={t("logout")} onClick={logout}><Icon name="logout" size={15} /></button>
           </div>
+          <button className="btn theme-btn" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+            {theme === "dark" ? (lang === "ru" ? "☀️ Дневной режим" : "☀️ Kunduzgi rejim") : (lang === "ru" ? "🌙 Ночной режим" : "🌙 Tungi rejim")}
+          </button>
         </div>
       </aside>
       <div className="main">
         <div className="top">
-          <div><h1>{title}</h1>{sub && <div className="sub">{sub}</div>}</div>
+          <button className="btn burger" aria-label="Menyu" onClick={() => setMenu(true)}>
+            <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+          </button>
+          <div style={{ minWidth: 0 }}><h1>{title}</h1>{sub && <div className="sub">{sub}</div>}</div>
           <span className="sp" />
           {actions}
           <Clock />

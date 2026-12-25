@@ -36,7 +36,7 @@ export function Table<T>({ rows, cols, empty }: { rows: T[] | undefined | null; 
       {cols.some((c) => c.head) && <thead><tr>{cols.map((c, i) => <th key={i} className={c.num ? "n" : ""}>{c.head}</th>)}</tr></thead>}
       <tbody>
         {rows.map((r, i) => (
-          <tr key={i}>{cols.map((c, j) => <td key={j} className={c.num ? "n" : ""}>{c.cell(r)}</td>)}</tr>
+          <tr key={i}>{cols.map((c, j) => <td key={j} className={c.num ? "n" : ""} data-l={typeof c.head === "string" && c.head ? c.head : undefined}>{c.cell(r)}</td>)}</tr>
         ))}
       </tbody>
     </table>

@@ -56,9 +56,25 @@ def stt(audio) -> str:
         r = mlx_whisper.transcribe(audio, path_or_hf_repo=WHISPER_MODEL, language="uz", fp16=True,
                                    condition_on_previous_text=False)
         return (r.get("text") or "").strip()
+    if isinstance(audio, str):
+        audio = _decode_file(audio)  # faster-whisper'ning PyAV o'quvchisi yangi av bilan buzilgan
     segs, _ = _faster().transcribe(audio, language="uz", beam_size=1, vad_filter=True,
                                    condition_on_previous_text=False)
     return " ".join(s.text.strip() for s in segs).strip()
+
+
+def _decode_file(path: str) -> np.ndarray:
+    """Istalgan audio faylni ffmpeg bilan 16 kHz mono float32 massivga o'giradi."""
+    import shutil
+    import subprocess
+    exe = shutil.which("ffmpeg")
+    if not exe:
+        import static_ffmpeg
+        static_ffmpeg.add_paths()
+        exe = shutil.which("ffmpeg") or "ffmpeg"
+    out = subprocess.run([exe, "-nostdin", "-loglevel", "error", "-i", path, "-f", "s16le", "-ac", "1",
+                          "-ar", str(16000), "-"], capture_output=True, check=True).stdout
+    return np.frombuffer(out, dtype=np.int16).astype(np.float32) / 32768.0
 
 
 def transcribe(pcm: bytes) -> str:

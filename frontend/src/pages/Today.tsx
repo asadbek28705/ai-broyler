@@ -5,22 +5,34 @@ import { api } from "../lib/api";
 import { dt, hm, mln, num, som } from "../lib/format";
 import { Layout } from "../components/Layout";
 import { Bar, Card, Kpi, Table, Tag } from "../components/ui";
+
+/** Telegram HTML belgilarini (<b>, &quot; ...) olib tashlab, oddiy matn qiladi. */
+function plain(s: string): string {
+  const el = document.createElement("textarea");
+  let out = s;
+  for (let k = 0; k < 2; k++) { el.innerHTML = out.replace(/<[^>]+>/g, ""); out = el.value; }
+  return out.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+}
 import { Icon } from "../components/Icon";
+import { DLG_TXT, TaskDialog, type DialogState } from "../components/TaskDialog";
 import { LiveFeed, type FeedItem } from "../components/LiveFeed";
 
 type Dash = {
   stats: Record<string, number>;
   debtors: { name: string; debt: number; over_limit: boolean }[];
   tasks: { id: number; title: string; assignee: string; due_at: string | null; overdue: boolean; last_update: string | null }[];
-  escalations: { id: number; kind: string; summary: string; status: string; decision: string | null; at: string }[];
+  escalations: { id: number; kind: string; summary: string; status: string; decision: string | null; at: string; subject_id: number | null; subject: string | null }[];
   alerts: { id: number; ts: string; camera: string; kind: string; zone: string | null; details: string | null }[];
   absences: { employee: string; from: string; to: string | null; minutes: number; reason: string | null; accepted: boolean | null }[];
 };
 type Office = { feed: FeedItem[] };
 
 export default function Today() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const L = DLG_TXT[lang === "ru" ? "ru" : "uz"];
   const [period, setPeriod] = useState("today");
+  const [dlg, setDlg] = useState<DialogState | null>(null);
+  const [toast, setToast] = useState("");
   const { data: d } = usePoll<Dash>(`/api/dashboard?period=${period}`, 20000);
   const { data: office } = usePoll<Office>("/api/office", 60000);
   const s = d?.stats;
@@ -45,9 +57,12 @@ export default function Today() {
         <select value={period} onChange={(e) => setPeriod(e.target.value)}>
           {["today", "yesterday", "week", "month"].map((p) => <option key={p} value={p}>{t(`period.${p}`)}</option>)}
         </select>
+        <button className="btn pri" onClick={() => setDlg({ mode: "task" })}><Icon name="plus" size={15} />{L.task}</button>
         <button className="btn" onClick={excel}><Icon name="download" size={15} />{t("excel")}</button>
       </>}
     >
+      <TaskDialog state={dlg} onClose={() => setDlg(null)} onDone={(m) => { setToast(m); setTimeout(() => setToast(""), 4000); }} />
+      {toast && <div className="toast-ok">{toast}</div>}
       <div className="kpis">
         <Kpi label={t("kpi.produced")} value={s ? num(s.meat_produced_t, 2) : "—"} unit={t("unit.t")} color="#3fb67a" />
         <Kpi label={t("kpi.out")} value={s ? num(s.meat_out_t, 2) : "—"} unit={t("unit.t")} sub={s ? t("kpi.shipments", { n: s.shipments }) : ""} color="#3d8bfd" />
@@ -63,7 +78,14 @@ export default function Today() {
         <Card span={7} title={t("card.escalations")} meta={open.length || ""}>
           <Table rows={open} empty={t("empty.escalations")} cols={[
             { head: "", cell: (r) => <Tag kind={r.kind === "suspicious" ? "bad" : "warn"}>{t(`esc.${r.kind}`)}</Tag> },
-            { head: "", cell: (r) => r.summary },
+            { head: "", cell: (r) => <>
+              {r.subject && <b className="esc-who">{r.subject}</b>}
+              <span className="clamp">{plain(r.summary)}</span>
+              <div className="esc-act">
+                <button className="btn" onClick={() => setDlg({ mode: "reply", escId: r.id, summary: plain(r.summary), subjectId: r.subject_id, subject: r.subject })}>{L.reply}</button>
+                {r.subject_id && <button className="btn" onClick={() => setDlg({ mode: "task", assigneeId: r.subject_id })}>{L.task}</button>}
+              </div>
+            </> },
             { head: "", cell: (r) => <span className="mono">{dt(r.at)}</span>, num: true },
           ]} />
         </Card>

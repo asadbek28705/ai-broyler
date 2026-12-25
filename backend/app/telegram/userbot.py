@@ -17,6 +17,7 @@ from app.telegram.messenger import clients
 
 log = logging.getLogger("userbot")
 MEDIA_DIR = ROOT / "data" / "media"
+_ME_USERNAME: str | None = None
 
 
 def make_client() -> TelegramClient:
@@ -47,43 +48,13 @@ async def start(client: TelegramClient | None = None) -> TelegramClient | None:
     me = await client.get_me()
     clients.userbot = client
     clients.agent_user_id = me.id
+    global _ME_USERNAME
+    _ME_USERNAME = me.username
     MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 
     @client.on(events.NewMessage(incoming=True))
     async def on_message(ev: events.NewMessage.Event):
-        msg = ev.message
-        # Ruxsatsiz chat (oila, do'stlar...) - umuman tegilmaydi: o'qilmaydi, yuklanmaydi, saqlanmaydi
-        if not await is_allowed(ev.chat_id, msg.sender_id, ev.is_private):
-            return
-        sender = await ev.get_sender()
-        chat = await ev.get_chat()
-        media_path = None
-        mime = (msg.file.mime_type or "") if msg.file else ""
-        is_excel = bool(msg.document and (msg.file.name or "").lower().endswith((".xlsx", ".xlsm")))
-        if msg.photo or (msg.document and mime.startswith("image/")) or is_excel:
-            try:
-                name = f"{ev.chat_id}_{msg.id}" + (".xlsx" if is_excel else "")
-                media_path = await msg.download_media(file=str(MEDIA_DIR / name))
-            except Exception:  # noqa: BLE001
-                log.exception("rasm yuklanmadi")
-        voice_text = None
-        if msg.voice or (msg.audio and (msg.file and (msg.file.duration or 0) < 300)):
-            try:
-                vpath = await msg.download_media(file=str(MEDIA_DIR / f"{ev.chat_id}_{msg.id}.ogg"))
-                voice_text = await transcribe_file(str(vpath))
-            except Exception:  # noqa: BLE001
-                log.exception("ovozli xabar o'qilmadi")
-                voice_text = "(ovozli xabar - tushunib bo'lmadi)"
-        mentions_agent = bool(msg.mentioned) or (
-            me.username and f"@{me.username.lower()}" in (msg.raw_text or "").lower())
-        name = " ".join(filter(None, [getattr(sender, "first_name", None), getattr(sender, "last_name", None)])) \
-            or getattr(sender, "title", None)
-        await handle(Incoming(
-            tg_chat_id=ev.chat_id, tg_message_id=msg.id, tg_user_id=getattr(sender, "id", None),
-            sender_name=name, text=(f"🎤 [ovozli xabar] {voice_text}" if voice_text else msg.raw_text),
-            media_path=str(media_path) if media_path else None,
-            reply_to_msg_id=msg.reply_to_msg_id, is_private=ev.is_private, mentions_agent=mentions_agent,
-            chat_title=getattr(chat, "title", None)))
+        await process_message(client, ev.message, ev.chat_id, ev.is_private)
 
     @client.on(events.MessageRead(inbox=False))
     async def on_read(ev: events.MessageRead.Event):
@@ -92,6 +63,93 @@ async def start(client: TelegramClient | None = None) -> TelegramClient | None:
 
     log.info("Userbot ishga tushdi: @%s (%s)", me.username, me.id)
     return client
+
+
+async def process_message(client: TelegramClient, msg, chat_id: int, is_private: bool,
+                          note: str | None = None) -> bool:
+    """Bitta kiruvchi xabarni yuklab (rasm, ovoz) agentga beradi. Ruxsatsiz chat bo'lsa False."""
+    if not await is_allowed(chat_id, msg.sender_id, is_private):
+        return False
+    sender = await msg.get_sender()
+    chat = await msg.get_chat()
+    media_path = None
+    mime = (msg.file.mime_type or "") if msg.file else ""
+    is_excel = bool(msg.document and (msg.file.name or "").lower().endswith((".xlsx", ".xlsm")))
+    if msg.photo or (msg.document and mime.startswith("image/")) or is_excel:
+        try:
+            name = f"{chat_id}_{msg.id}" + (".xlsx" if is_excel else "")
+            media_path = await msg.download_media(file=str(MEDIA_DIR / name))
+        except Exception:  # noqa: BLE001
+            log.exception("rasm yuklanmadi")
+    voice_text = None
+    if msg.voice or (msg.audio and (msg.file and (msg.file.duration or 0) < 300)):
+        try:
+            vpath = await msg.download_media(file=str(MEDIA_DIR / f"{chat_id}_{msg.id}.ogg"))
+            voice_text = await transcribe_file(str(vpath))
+        except Exception:  # noqa: BLE001
+            log.exception("ovozli xabar o'qilmadi")
+            voice_text = "(ovozli xabar - tushunib bo'lmadi)"
+    me_username = _ME_USERNAME
+    mentions_agent = bool(msg.mentioned) or bool(
+        me_username and f"@{me_username.lower()}" in (msg.raw_text or "").lower())
+    name = " ".join(filter(None, [getattr(sender, "first_name", None), getattr(sender, "last_name", None)])) \
+        or getattr(sender, "title", None)
+    text = f"🎤 [ovozli xabar] {voice_text}" if voice_text else msg.raw_text
+    if note and text:
+        text = f"{note} {text}"
+    await handle(Incoming(
+        tg_chat_id=chat_id, tg_message_id=msg.id, tg_user_id=getattr(sender, "id", None),
+        sender_name=name, text=text,
+        media_path=str(media_path) if media_path else None,
+        reply_to_msg_id=msg.reply_to_msg_id, is_private=is_private, mentions_agent=mentions_agent,
+        chat_title=getattr(chat, "title", None)))
+    return True
+
+
+async def backfill(hours: float = 48, dry: bool = False) -> list[dict]:
+    """Agent o'chiq paytda kelgan, bazada yo'q va javobsiz qolgan xabarlarni Telegramdan olib ishlaydi.
+    Har chatda faqat agentning oxirgi xabaridan KEYIN kelganlar olinadi."""
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import select
+
+    from app.db import session
+    from app.models import InboundMessage
+    client = clients.userbot
+    if client is None:
+        return []
+    since = datetime.now(timezone.utc) - timedelta(hours=hours)
+    done: list[dict] = []
+    async for d in client.iter_dialogs(limit=200):
+        if d.date and d.date < since:
+            break
+        is_private = bool(d.is_user)
+        if is_private and getattr(d.entity, "bot", False):
+            continue
+        pending = []
+        async for m in client.iter_messages(d.id, limit=40):
+            if m.date < since:
+                break
+            if m.out:
+                break  # agent bu chatda shundan keyin yozgan - oldingilari ko'rilgan
+            pending.append(m)
+        if not pending:
+            continue
+        async with session() as db:
+            have = set((await db.execute(select(InboundMessage.tg_message_id).where(
+                InboundMessage.tg_chat_id == d.id,
+                InboundMessage.tg_message_id.in_([m.id for m in pending])))).scalars())
+        for m in reversed(pending):
+            if m.id in have or not (m.raw_text or m.voice or m.photo or m.document or m.audio):
+                continue
+            if not await is_allowed(d.id, m.sender_id, is_private):
+                break
+            done.append({"chat": d.name, "msg": m.id, "date": m.date.isoformat()})
+            if not dry:
+                when = m.date.astimezone().strftime("%d.%m %H:%M")
+                await process_message(client, m, d.id, is_private,
+                                      note=f"[{when} da yuborilgan, agent o'chiq edi - kechikib javob bering]")
+    return done
 
 
 async def transcribe_file(path: str) -> str:

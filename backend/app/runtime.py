@@ -139,5 +139,12 @@ async def start_all() -> None:
                 log.info("Javobsiz qolgan %d ta xabar qayta ishlanmoqda", n)
         except Exception:  # noqa: BLE001
             log.exception("javobsiz xabarlarni tiklashda xato")
+        try:
+            from app.telegram.userbot import backfill
+            got = await backfill(hours=24)
+            if got:
+                log.info("Agent o'chiq paytda kelgan %d ta xabar olindi", len(got))
+        except Exception:  # noqa: BLE001
+            log.exception("o'tkazib yuborilgan xabarlarni olishda xato")
     if clients.userbot is not None or clients.bot is not None:
         _tasks["recover"] = asyncio.create_task(_recover())

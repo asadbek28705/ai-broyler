@@ -474,7 +474,13 @@ export class OfficeWorld {
     this.controls.target.set(0, 0, midZ);
     if (this.first) {
       const span = zLobby - zHall0;
-      this.camera.position.set(26, Math.max(30, span * 0.72), midZ + span * 0.55);
+      if (this.camera.aspect < 1) {
+        // telefon (tik ekran): bino uzunasiga ekranga sig'adi - koridor bo'ylab yuqoridan qaraymiz
+        const k = Math.min(1.6, Math.sqrt(0.75 / this.camera.aspect));
+        this.camera.position.set(6 * k, Math.max(34, span * 0.95) * k, midZ + span * 0.62 * k);
+      } else {
+        this.camera.position.set(26, Math.max(30, span * 0.72), midZ + span * 0.55);
+      }
     }
   }
 

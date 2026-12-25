@@ -91,6 +91,9 @@ async def dashboard(period: str = "today"):
         meetings = (await db.execute(select(Meeting).where(Meeting.starts_at > now() - timedelta(hours=3)).order_by(
             Meeting.starts_at))).scalars().all()
         log = (await db.execute(select(AuditLog).order_by(AuditLog.ts.desc()).limit(40))).scalars().all()
+        sids = {x.subject_employee_id for x in escs if x.subject_employee_id}
+        names = {e.id: e.full_name for e in (await db.execute(
+            select(Employee).where(Employee.id.in_(sids)))).scalars()} if sids else {}
     return {
         "stats": st,
         "debtors": await accounting.debtors(),
@@ -98,7 +101,9 @@ async def dashboard(period: str = "today"):
                    "due_at": t.due_at, "overdue": bool(t.due_at and t.due_at < now()),
                    "last_update": t.last_update} for t, e in tasks],
         "escalations": [{"id": x.id, "kind": x.kind, "summary": x.summary, "status": x.status,
-                         "decision": x.head_decision, "at": x.created_at} for x in escs],
+                         "decision": x.head_decision, "at": x.created_at,
+                         "subject_id": x.subject_employee_id,
+                         "subject": names.get(x.subject_employee_id)} for x in escs],
         "alerts": [{"id": a.id, "ts": a.ts, "camera": a.camera_id, "kind": a.kind, "zone": a.zone,
                     "details": a.details, "snapshot": bool(a.snapshot_path)} for a in alerts],
         "absences": [{"employee": e.full_name, "from": c.started_at, "to": c.ended_at,
@@ -146,6 +151,64 @@ async def add_employee(e: EmployeeIn):
     from app.seed import upsert_employee
     emp_id = await upsert_employee(e.model_dump())
     return {"id": emp_id}
+
+
+class TaskIn(BaseModel):
+    assignee_id: int
+    title: str
+    description: str | None = None
+    due_at: str | None = None
+    checkin_minutes: int | None = None
+
+
+@app.post("/api/tasks")
+async def give_task(p: TaskIn, u=Depends(admin_only)):
+    """Boshliq dasturdan topshiriq beradi: agent uni xodimga Telegramda yuboradi va kuzatib boradi."""
+    from app.brain.tools import Ctx, t_create_task
+    if not p.title.strip():
+        raise HTTPException(400, "Topshiriq matni bo'sh")
+    async with session() as db:
+        boss = await db.get(Employee, u.employee_id) if u and u.employee_id else None
+        emp = await db.get(Employee, p.assignee_id)
+    if not emp or not emp.active:
+        raise HTTPException(404, "Xodim topilmadi")
+    desc = (p.description or "").strip()
+    desc = (desc + "\n" if desc else "") + "Rahbariyat topshirig'i"
+    res = await t_create_task(Ctx(sender=boss), {
+        "assignee_id": p.assignee_id, "title": p.title.strip(), "description": desc or None,
+        "due_at": p.due_at or None, "checkin_minutes": p.checkin_minutes or None})
+    return res
+
+
+class ReplyIn(BaseModel):
+    text: str
+
+
+@app.post("/api/escalations/{esc_id}/reply")
+async def reply_escalation(esc_id: int, p: ReplyIn, u=Depends(admin_only)):
+    """Boshliq "Sizdan javob kutilmoqda" bandiga dasturdan javob (qaror) yozadi; agent uni bajaradi."""
+    import asyncio
+
+    from app.brain import agent
+    from app.brain.tools import Ctx
+    from app.services.escalation import record_decision
+    text = p.text.strip()
+    if not text:
+        raise HTTPException(400, "Javob bo'sh")
+    esc = await record_decision(esc_id, text)
+    if not esc:
+        raise HTTPException(404, "Topilmadi")
+    async with session() as db:
+        boss = await db.get(Employee, u.employee_id) if u and u.employee_id else None
+    trigger = (f"[Boshliq dastur (panel) orqali eskalatsiya #{esc.id} bo'yicha qaror yozdi]\n"
+               f"Eskalatsiya: {esc.summary}\n"
+               f"Xodim id: {esc.subject_employee_id}\n"
+               f"Boshliq qarori: {text}\n\n"
+               "Shu qarorni bajaring: kerak bo'lsa xodimga send_message bilan yozing, topshiriq bering yoki "
+               "eslatma qo'ying. Bu chat yo'q - reply ishlatmang. Xodimga boshliqning ismini aytmang, "
+               "\"rahbariyat qarori\" deb yozing.")
+    asyncio.create_task(agent.run(trigger, Ctx(sender=boss)))
+    return {"ok": True}
 
 
 @app.get("/api/chats", dependencies=[Depends(auth)])
