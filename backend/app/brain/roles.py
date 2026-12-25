@@ -8,7 +8,7 @@ from app.db import session
 
 log = logging.getLogger("roles")
 
-COMMON = ["reply", "send_message", "save_report_data", "find_employee", "list_departments", "escalate", "record_head_decision",
+COMMON = ["reply", "send_message", "save_report_data", "get_report_data", "find_employee", "list_departments", "escalate", "record_head_decision",
           "remember", "recall", "delegate",
           # agentni o'rgatish va guruhlarni yoqish (katta boshliq buyrug'i bilan)
           "find_group_member", "register_department_head", "start_onboarding", "save_onboarding_answer",

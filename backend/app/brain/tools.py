@@ -443,6 +443,34 @@ async def t_save_report_data(ctx: Ctx, a: dict):
                     "ularga alohida yozmang."}
 
 
+@tool("get_report_data",
+      "Saqlangan hisobot ma'lumotlarini o'qish (rasmdan o'qilgan jadvallar): sana bo'yicha, ixtiyoriy tur bo'yicha. "
+      "Savdo, magazin, ulgurji, qarzdorlik, kirim pullar haqidagi savollarga aniq raqam bilan javob berish uchun.",
+      {"for_date": {"type": "string", "description": "YYYY-MM-DD, bo'lmasa bugun"},
+       "kind": {"type": "string", "description": "chakana_savdo, magazin_berilgan, ulgurji_savdo, qarzdorlik, kirim_pullar..."},
+       "with_rows": {"type": "boolean", "description": "Har bir qatorni ham qaytarish (mijoz yoki mahsulot bo'yicha savolda)"}})
+async def t_get_report_data(ctx: Ctx, a: dict):
+    import json
+    from datetime import date as _date
+
+    from app.models import ReportData
+    try:
+        d = _date.fromisoformat(a["for_date"][:10]) if a.get("for_date") else now().date()
+    except ValueError:
+        return {"error": "for_date YYYY-MM-DD"}
+    async with session() as db:
+        q = select(ReportData).where(ReportData.for_date == d)
+        if a.get("kind"):
+            q = q.where(ReportData.kind == a["kind"])
+        items = (await db.execute(q.order_by(ReportData.id))).scalars().all()
+    if not items:
+        return {"for_date": d.isoformat(), "reports": [], "note": "Bu kunda saqlangan hisobot yo'q"}
+    return {"for_date": d.isoformat(), "reports": [{
+        "kind": r.kind, "title": r.title, "totals": json.loads(r.totals) if r.totals else {},
+        "check": r.check_note, **({"columns": json.loads(r.columns), "rows": json.loads(r.rows)} if a.get("with_rows") else {}),
+    } for r in items]}
+
+
 @tool("submit_report", "Xodim tashlagan hisobotni qabul qilib qayd etish (rejali hisobot uchun).",
       {"schedule_id": {"type": "integer"}, "employee_id": {"type": "integer"}, "summary": {"type": "string"}},
       ["schedule_id", "employee_id"])
