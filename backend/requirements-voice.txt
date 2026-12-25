@@ -1,0 +1,7 @@
+# Ovoz: Telegram qo'ng'iroqlari, nutqni sintez qilish va tanish
+py-tgcalls==3.0.1
+edge-tts>=7.0
+numpy>=2.0
+static-ffmpeg>=2.5
+mlx-whisper>=0.4; sys_platform == "darwin" and platform_machine == "arm64"
+faster-whisper>=1.1; sys_platform == "linux"

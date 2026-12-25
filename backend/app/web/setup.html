@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sozlash — Chorkesar AI</title>
+<link rel="stylesheet" href="/static/ui.css">
+<style>
+  .steps { display:grid; gap:14px; max-width:1100px; }
+  .step { display:grid; grid-template-columns: 36px 1fr; gap:14px; }
+  .num { width:32px; height:32px; border-radius:50%; display:grid; place-items:center; font:600 13px var(--font); background:var(--surface2); border:1px solid var(--line2); color:var(--ink2); }
+  .num.ok { background:rgba(63,182,122,.15); border-color:rgba(63,182,122,.4); color:var(--ok); }
+  .step .card .bd p { margin:0 0 10px; color:var(--ink2); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .row input { min-width:260px; }
+  .msg { margin-top:10px; font-size:12.5px; }
+  ol.help { margin:6px 0 12px; padding-left:18px; color:var(--ink2); } ol.help li { margin:3px 0; }
+  .st { margin-left:auto; }
+  td select { padding:5px 8px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side" id="side"></aside>
+  <div class="main">
+    <div class="top" id="top"></div>
+    <div class="content"><div class="steps">
+
+      <div class="step"><div class="num" id="n1">1</div><div class="card">
+        <div class="hd"><h2>Claude AI kaliti</h2><span class="st" id="s1"></span></div>
+        <div class="bd"><p>Agentlarning "miyasi". Kalitni <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com → API Keys</a> bo'limidan oling.</p>
+          <div class="row"><input id="ak" type="password" placeholder="sk-ant-..."><button class="btn pri" id="b1">Saqlash</button><button class="btn" id="t1">Sinab ko'rish</button></div>
+          <div class="msg" id="m1"></div></div></div></div>
+
+      <div class="step"><div class="num" id="n2">2</div><div class="card">
+        <div class="hd"><h2>Telegram bot</h2><span class="st" id="s2"></span></div>
+        <div class="bd"><ol class="help"><li>Telegramda <b>@BotFather</b> → <span class="mono">/newbot</span> → nom bering → tokenni nusxalang.</li>
+          <li><span class="mono">/setprivacy</span> → botni tanlang → <b>Disable</b> (guruh xabarlarini ko'rishi uchun).</li>
+          <li>Botni barcha ish guruhlariga qo'shing. Xodimlar botga <span class="mono">/start</span> yozsin.</li></ol>
+          <div class="row"><input id="bt" type="password" placeholder="123456789:AA..."><button class="btn pri" id="b2">Ulash</button></div>
+          <div class="msg" id="m2"></div></div></div></div>
+
+      <div class="step"><div class="num" id="n3">3</div><div class="card">
+        <div class="hd"><h2>Agent akkaunti (guruhda oddiy a'zo bo'lib o'tiradi)</h2><span class="st" id="s3"></span></div>
+        <div class="bd"><ol class="help"><li>Agent uchun alohida SIM-karta oling, Telegramda akkaunt oching (ism: "Nazoratchi").</li>
+          <li><a href="https://my.telegram.org" target="_blank">my.telegram.org</a> → shu raqam bilan kiring → <b>API development tools</b> → <b>api_id</b> va <b>api_hash</b> ni oling.</li>
+          <li>Pastga kiriting - Telegram shu raqamga kod yuboradi. Kodni kiriting.</li>
+          <li>Akkauntni barcha ish guruhlariga qo'shing. U xabar o'qilganini ko'ra oladi.</li></ol>
+          <div class="row"><input id="aid" placeholder="api_id" style="min-width:120px"><input id="ah" placeholder="api_hash"><input id="ph" placeholder="+998 90 123 45 67" style="min-width:180px"><button class="btn pri" id="b3">Kod yuborish</button></div>
+          <div class="row" id="coderow" style="margin-top:10px" hidden><input id="code" placeholder="Telegramdan kelgan kod" style="min-width:180px"><input id="pw" type="password" placeholder="2 bosqichli parol (bo'lsa)"><button class="btn pri" id="b3b">Kirish</button></div>
+          <div class="msg" id="m3"></div></div></div></div>
+
+      <div class="step"><div class="num" id="n4">4</div><div class="card">
+        <div class="hd"><h2>Guruhlarni belgilash</h2><span class="meta">agent qaysi guruhda nima qilishini biladi</span><button class="btn" id="r4" style="margin-left:10px">Yangilash</button></div>
+        <div class="bd flush" id="chats"></div></div></div>
+
+      <div class="step"><div class="num" id="n5">5</div><div class="card">
+        <div class="hd"><h2>Xodimlar va ularning Telegrami</h2><span class="meta" id="s5"></span></div>
+        <div class="bd"><p>Xodim agentga yoki botga yozsa, u pastdagi "Tanilmagan" ro'yxatida chiqadi. Uni xodimga bir bosishda bog'lang.</p>
+          <div class="row" style="margin-bottom:12px"><input id="ef" placeholder="F.I.Sh" style="min-width:200px"><input id="ep" placeholder="Lavozim" style="min-width:150px"><input id="ed" placeholder="Bo'lim" style="min-width:150px"><input id="ez" placeholder="Stol zonasi (kamera)" style="min-width:170px">
+            <label class="mute"><input type="checkbox" id="eh"> bo'lim boshlig'i</label><label class="mute"><input type="checkbox" id="edir"> direktor</label><button class="btn pri" id="b5">Qo'shish</button></div>
+          <div id="unknown"></div></div>
+        <div class="bd flush" id="emps"></div></div></div>
+
+      <div class="step"><div class="num" id="n6">6</div><div class="card">
+        <div class="hd"><h2>Sinov xabari</h2></div>
+        <div class="bd"><div class="row"><select id="tchat"></select><input id="ttext" value="Assalomu alaykum! Chorkesar AI nazoratchisi ulandi va ishga tayyor." style="min-width:380px"><button class="btn pri" id="b6">Yuborish</button></div>
+          <div class="msg" id="m6"></div></div></div></div>
+
+    </div></div>
+  </div>
+</div>
+<script src="/static/ui.js"></script>
+<script>
+renderShell("Sozlash", "Telegram, Claude va tashkilot tuzilmasini ulash");
+const $ = (id) => document.getElementById(id);
+const say = (id, ok, text) => { $(id).innerHTML = `<span class="${ok ? "ok" : "bad"}">${esc(text)}</span>`; };
+const post = (url, body) => api(url, { method: "POST", body: JSON.stringify(body) });
+const KINDS = [["off", "O'chirilgan - agent bu guruhga tegmaydi"], ["general", "Umumiy"], ["management", "Rahbariyat (ogohlantirishlar, kunlik hisobot)"], ["department", "Bo'lim guruhi"], ["client", "Mijoz guruhi"],
+  ["reports", "Hisobotlar guruhi"], ["scale", "Tarozi (rasm + tonna)"]];
+let DEPS = [], CLIENTS = [], EMPS = [];
+
+async function status() {
+  const s = await api("/api/setup/status");
+  const mark = (n, ok, sid, okText, noText) => { $(n).className = "num " + (ok ? "ok" : ""); $(n).textContent = ok ? "✓" : n.slice(1); $(sid).innerHTML = ok ? `<span class="tag ok">${esc(okText)}</span>` : `<span class="tag">${noText}</span>`; };
+  mark("n1", s.anthropic.set, "s1", "ulangan · " + s.anthropic.masked, "kiritilmagan");
+  mark("n2", s.bot.connected, "s2", s.bot.name || "ulangan", "ulanmagan");
+  mark("n3", s.userbot.connected, "s3", s.userbot.name || "ulangan", s.userbot.pending ? "kod kutilmoqda" : "ulanmagan");
+  if (s.userbot.pending) $("coderow").hidden = false;
+  $("n4").className = "num " + (s.org.chat_kinds.management ? "ok" : "");
+  $("n5").className = "num " + (s.org.employees_with_tg && s.org.director ? "ok" : "");
+  $("s5").textContent = `${s.org.employees} xodim, ${s.org.employees_with_tg} tasi Telegramga bog'langan` + (s.org.director ? "" : " · direktor belgilanmagan");
+}
+
+$("b1").onclick = async () => { try { const r = await post("/api/setup/anthropic", { key: $("ak").value }); say("m1", true, "Ulandi: " + r.model); $("ak").value = ""; status(); } catch (e) { say("m1", false, e.message); } };
+$("t1").onclick = async () => { $("m1").textContent = "Tekshirilmoqda…"; try { const r = await post("/api/setup/agent-test", {}); say("m1", true, "Agent javobi: " + r.reply); } catch (e) { say("m1", false, e.message); } };
+$("b2").onclick = async () => { try { const r = await post("/api/setup/bot", { key: $("bt").value }); say("m2", true, "Bot ulandi: @" + r.username); $("bt").value = ""; status(); } catch (e) { say("m2", false, e.message); } };
+$("b3").onclick = async () => {
+  try { const r = await post("/api/setup/telegram/start", { api_id: +$("aid").value, api_hash: $("ah").value, phone: $("ph").value });
+    if (r.authorized) { say("m3", true, "Ulandi: " + r.name); } else { $("coderow").hidden = false; say("m3", true, r.message); }
+    status(); } catch (e) { say("m3", false, e.message); }
+};
+$("b3b").onclick = async () => {
+  try { const r = await post("/api/setup/telegram/code", { code: $("code").value || null, password: $("pw").value || null });
+    if (r.need_password) return say("m3", false, "Akkauntda 2 bosqichli parol bor - parolni kiriting va qayta bosing");
+    say("m3", true, "Agent akkaunti ulandi: " + r.name); $("coderow").hidden = true; status(); loadChats(); } catch (e) { say("m3", false, e.message); }
+};
+
+async function loadChats() {
+  const d = await api("/api/setup/dialogs"); DEPS = d.departments; CLIENTS = d.clients;
+  $("chats").innerHTML = table(d.chats, [
+    ["Guruh", c => `${esc(c.title || "—")}<div class="mute mono">${c.tg_chat_id}</div>`],
+    ["Vazifasi", c => `<select data-id="${c.tg_chat_id}" class="kind">${KINDS.map(([k, t]) => `<option value="${k}" ${c.kind === k ? "selected" : ""}>${t}</option>`).join("")}</select>`],
+    ["Bog'lash", c => `<select data-id="${c.tg_chat_id}" class="ref">${refOptions(c)}</select>`],
+    ["", c => `<button class="btn" data-save="${c.tg_chat_id}">Saqlash</button>`, "n"]],
+    "Guruh topilmadi. Agent akkauntini (3-qadam) ulang va uni guruhlarga qo'shing.");
+  $("tchat").innerHTML = d.chats.map(c => `<option value="c:${c.tg_chat_id}">${esc(c.title)}</option>`).join("") +
+    EMPS.filter(e => e.tg_user_id).map(e => `<option value="e:${e.id}">${esc(e.full_name)} (shaxsiy)</option>`).join("");
+}
+function refOptions(c) {
+  const kind = c.kind || "general";
+  if (kind === "department") return '<option value="">— bo\'lim —</option>' + DEPS.map(d => `<option value="d:${d.id}" ${c.department_id === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("");
+  if (kind === "client") return '<option value="">— mijoz —</option>' + CLIENTS.map(d => `<option value="c:${d.id}" ${c.client_id === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("");
+  return '<option value="">—</option>';
+}
+$("chats").addEventListener("change", (e) => {
+  if (e.target.classList.contains("kind")) { const sel = $("chats").querySelector(`select.ref[data-id="${e.target.dataset.id}"]`); sel.innerHTML = refOptions({ kind: e.target.value }); }
+});
+$("chats").addEventListener("click", async (e) => {
+  const id = e.target.dataset.save; if (!id) return;
+  const kind = $("chats").querySelector(`select.kind[data-id="${id}"]`).value, ref = $("chats").querySelector(`select.ref[data-id="${id}"]`).value;
+  await api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ kind, department_id: ref.startsWith("d:") ? +ref.slice(2) : null, client_id: ref.startsWith("c:") ? +ref.slice(2) : null }) });
+  e.target.textContent = "Saqlandi"; setTimeout(() => e.target.textContent = "Saqlash", 1500); status();
+});
+$("r4").onclick = loadChats;
+
+async function loadEmps() {
+  EMPS = await api("/api/employees");
+  $("emps").innerHTML = table(EMPS, [["Xodim", e => `${esc(e.full_name)}<div class="mute">${esc(e.position || "")}</div>`], ["Bo'lim", e => esc(e.department || "—")],
+    ["Rol", e => e.is_director ? '<span class="tag info">direktor</span>' : e.is_head ? '<span class="tag info">bo\'lim boshlig\'i</span>' : ""],
+    ["Telegram", e => e.tg_user_id ? `<span class="tag ok">bog'langan</span> <span class="mono mute">${e.tg_username ? "@" + esc(e.tg_username) : e.tg_user_id}</span>` : '<span class="tag warn">bog\'lanmagan</span>'],
+    ["Stol zonasi", e => `<span class="mono">${esc(e.desk_zone || "—")}</span>`]], "Xodim qo'shilmagan");
+  const u = await api("/api/setup/unknown-users");
+  $("unknown").innerHTML = u.length ? `<div class="mute" style="margin:6px 0">Tanilmagan (agentga yozgan) foydalanuvchilar:</div>` + u.map(x =>
+    `<div class="row" style="margin-bottom:6px"><span class="tag">${esc(x.name || "—")} · <span class="mono">${x.tg_user_id}</span></span>
+     <select id="lk_${x.tg_user_id}">${EMPS.filter(e => !e.tg_user_id).map(e => `<option value="${e.id}">${esc(e.full_name)}</option>`).join("")}</select>
+     <button class="btn" data-link="${x.tg_user_id}">Bog'lash</button></div>`).join("") : "";
+}
+$("unknown").addEventListener("click", async (e) => {
+  const t = e.target.dataset.link; if (!t) return;
+  await post("/api/setup/link", { tg_user_id: +t, employee_id: +$("lk_" + t).value }); loadEmps(); status();
+});
+$("b5").onclick = async () => {
+  if (!$("ef").value.trim()) return;
+  await post("/api/employees", { full_name: $("ef").value.trim(), position: $("ep").value || null, department: $("ed").value || null,
+    desk_zone: $("ez").value || null, is_head: $("eh").checked, is_director: $("edir").checked });
+  ["ef", "ep", "ed", "ez"].forEach(i => $(i).value = ""); $("eh").checked = $("edir").checked = false; loadEmps(); loadChats(); status();
+};
+$("b6").onclick = async () => {
+  const v = $("tchat").value; if (!v) return say("m6", false, "Chat tanlang");
+  try { const r = await post("/api/setup/test-message", { text: $("ttext").value, ...(v.startsWith("c:") ? { tg_chat_id: +v.slice(2) } : { employee_id: +v.slice(2) }) });
+    say("m6", true, "Yuborildi (" + (r.via === "userbot" ? "agent akkaunti" : "bot") + " orqali)"); } catch (e) { say("m6", false, e.message); }
+};
+status(); loadEmps().then(loadChats); setInterval(status, 15000);
+</script>
+</body>
+</html>

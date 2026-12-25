@@ -1,24 +1,57 @@
+# Server uchun: docker compose up -d
+# Kerak: .env (ANTHROPIC_API_KEY, TG_*, API_TOKEN, POSTGRES_PASSWORD, DOMAIN)
 services:
   db:
-    image: postgres:16
+    image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: agent
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agent}
-      POSTGRES_DB: agent
+      POSTGRES_USER: chorkesar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env da bo'lishi kerak}
+      POSTGRES_DB: chorkesar
     volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chorkesar"]
+      interval: 10s
+      retries: 10
 
-  agent:
+  app:
     build: .
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://agent:${POSTGRES_PASSWORD:-agent}@db:5432/agent
+      DATABASE_URL: postgresql+asyncpg://chorkesar:${POSTGRES_PASSWORD}@db:5432/chorkesar
+      COOKIE_SECURE: "true"
+      API_HOST: 0.0.0.0
     volumes:
-      - ./data:/app/data          # userbot sessiyasi, rasmlar, kadrlar
-      - ./config:/app/config
-    ports: ["127.0.0.1:8080:8080"]  # tashqariga nginx orqali (HTTPS)
-    depends_on: [db]
+      - ./data:/app/data        # Telegram sessiyasi, rasmlar, kadrlar, Excel
+      - ./config:/app/config    # qoidalar (policy.yaml), kameralar
+    depends_on:
+      db: {condition: service_healthy}
+    logging: {driver: json-file, options: {max-size: "20m", max-file: "5"}}
+
+  caddy:                        # HTTPS (Let's Encrypt avtomatik)
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN .env da bo'lishi kerak, masalan agent.chorkesar-broyler.uz}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [app]
+
+  backup:                       # har kecha 02:30 da baza zaxira nusxasi, 30 kun saqlanadi
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./backups:/backups
+      - ./deploy/backup.sh:/backup.sh:ro
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    depends_on:
+      db: {condition: service_healthy}
 
 volumes:
   pgdata:
+  caddy_data:

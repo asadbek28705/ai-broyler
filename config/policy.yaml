@@ -72,3 +72,13 @@ scales:
     tare_kg: 42             # bo'sh arava og'irligi
     kind: produced          # har tortish - so'yilgan tovuq (hosil bo'lgan go'sht)
     product: "tovuq go'shti"
+
+# Agentni o'rgatish suhbati: bo'lim boshlig'i javob bermasa
+onboarding:
+  calls_enabled: false        # qo'ng'iroqlar vaqtincha o'chirilgan (faqat yozma xabar)
+  # TEST REJIMI: 5 daqiqa javob bo'lmasa - o'sha odamning o'ziga jonli qo'ng'iroq;
+  # 15 daqiqada ham javob yo'q - katta boshliqlarga qo'ng'iroq. Haqiqiy ishda: [30, 60], call_person 90, bosses 120
+  remind_after_min: []         # Telegramdagi eslatmalar (daqiqa)
+  call_person_after_min: 5     # o'sha odamga qo'ng'iroq (erkin suhbat)
+  call_bosses_after_min: 15    # katta boshliqlarga Telegram qo'ng'irog'i + xabar
+  call_hours: "08:00-20:00"    # qo'ng'iroq faqat shu vaqt oralig'ida

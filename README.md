@@ -116,44 +116,47 @@ Tovuqlar o'z aravasida tortiladi:
 
 **Sinov (indikatorsiz):** `CAMERAS_CONFIG=config/cameras.local.yaml python -m app.vision.worker`. Bunda noutbuk kamerasi ishlaydi va tarozi taqlid qilinadi. Bu buyruqni `scripts/kamera.command` fayli ishga tushiradi.
 
-## O'rnatish
+## Loyiha tuzilishi
 
-### 1. Kerakli narsalar
-
-1. **Claude API kaliti:** console.anthropic.com → API Keys.
-2. **Agent uchun alohida SIM-karta.** Bu raqamda Telegram akkaunt ochiladi: ism "Nazoratchi", rasm qo'yiladi. Akkaunt barcha guruhlarga qo'shiladi.
-3. **Shu akkaunt uchun API_ID va API_HASH:** my.telegram.org → API development tools.
-4. **Rasmiy bot** (@BotFather → /newbot) tugmalar uchun kerak. U ham guruhlarga qo'shiladi.
-
-### 2. Serverda ishga tushirish
-
-```bash
-cp .env.example .env              # kalitlarni yozing
-cp config/org.example.yaml config/org.yaml    # bo'limlar, xodimlar, mijozlar, hisobotlar
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m app.login     # agent akkauntiga kirish (SMS kod), bir marta
-.venv/bin/python -m app.seed config/org.yaml
-.venv/bin/python -m app.main
+```
+backend/            Python (FastAPI) - API, AI agentlar, Telegram, tarozi, kamera hodisalari
+  app/auth/         login, rollar (boss, admin, accountant, viewer), sessiyalar
+  app/brain/        agentlar: Claude sikli, rollar, asboblar
+  alembic/          baza migratsiyalari (PostgreSQL)
+  tests/            pytest
+frontend/           React + TypeScript (Vite) - boshliq dasturi, o'zbek/rus
+config/             qoidalar (policy.yaml), kameralar, tashkilot
+deploy/             Caddy (HTTPS), zaxira nusxa skripti
+docker-compose.yml  server: PostgreSQL + dastur + HTTPS + kunlik zaxira
 ```
 
-Docker bilan ishga tushirish: `docker compose up -d`. Undan oldin `app.login` buyrug'ini bir marta lokalda bajaring va `data/` papkani serverga ko'chiring.
-
-### 3. Kamera serveri (fermadagi kompyuter)
+## Serverda ishga tushirish (Docker)
 
 ```bash
-pip install -r requirements-vision.txt
-cp config/cameras.example.yaml config/cameras.yaml   # IP, login, zonalarni yozing
-python -m app.vision.worker
+cp .env.example .env          # DOMAIN, POSTGRES_PASSWORD, API_TOKEN, ANTHROPIC_API_KEY ...
+docker compose up -d --build  # baza, dastur, HTTPS (Let's Encrypt), zaxira
+docker compose exec app python -m app.cli create-user boshliq --role boss --name "Ism Familiya"
 ```
 
-- Hikvision kameralarda sub-stream ishlatiladi: `/Streaming/Channels/102`.
-- 8–10 ta kamera uchun NVIDIA GPU'li kompyuter (masalan, RTX 3060) yetadi. GPU bo'lmasa, `fps: 1-2` qilib qo'ying.
-- Video internetga chiqmaydi. Serverga faqat hodisa va kerakli kadr yuboriladi.
+Baza tuzilmasi har ishga tushishda avtomatik yangilanadi (Alembic). Zaxira nusxalar `backups/` papkasida, 30 kun saqlanadi.
+
+## Lokal ishlab chiqish
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r backend/requirements-dev.txt
+cd backend
+python -m app.devdb                       # lokal PostgreSQL (Docker'siz), DATABASE_URL ni .env ga yozing
+python -m app.cli create-user boshliq --role boss --name "Ism"
+python -m app.main                        # API: http://localhost:8080
+cd ../frontend && npm install && npm run dev   # dastur: http://localhost:5173
+```
 
 ## Tekshirish
 
 ```bash
-.venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest -q
+cd backend && ../.venv/bin/python -m pytest -q                  # SQLite
+TEST_DATABASE_URL=postgresql+asyncpg://... ../.venv/bin/python -m pytest -q   # PostgreSQL
+cd ../frontend && npm run build                                    # TypeScript tekshiruvi + yig'ish
 ```
 
 ## Huquqiy tomoni (majburiy)
