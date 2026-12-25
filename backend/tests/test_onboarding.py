@@ -118,13 +118,13 @@ async def test_finish_posts_intro_to_group(dry_log):
     emp_id = await onboarding.register_provisional(321, "Zair", None)
     ob = await onboarding.start(emp_id, None)
     async with session() as db:
-        (await db.get(Onboarding, ob.id)).report_chat_id = -5483347876
+        (await db.get(Onboarding, ob.id)).report_chat_id = -100777000
         sender = await db.get(Employee, emp_id)
     out, err = await execute(Ctx(chat_id=321, sender=sender), "finish_onboarding",
                              {"onboarding_id": ob.id, "profile": "profil", "department_name": "Ombor",
                               "intro": "Zair - ombor mudiri, go'sht kirim-chiqimini yuritadi."})
     assert not err, out
-    assert any(c == -5483347876 and "Zair bilan tanishdim" in t and "ombor mudiri" in t for c, t in dry_log)
+    assert any(c == -100777000 and "Zair bilan tanishdim" in t and "ombor mudiri" in t for c, t in dry_log)
     _ = SimpleNamespace
 
 
