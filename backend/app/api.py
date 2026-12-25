@@ -461,6 +461,12 @@ async def system_status():
     return {k: s[k] for k in ("anthropic", "bot", "userbot", "cameras_online", "scale_recent")}
 
 
+@app.get("/api/usage", dependencies=[Depends(auth)])
+async def ai_usage():
+    from app.services import usage
+    return usage.summary()
+
+
 @app.get("/healthz", include_in_schema=False)
 async def health():
     return {"ok": True, "time": datetime.now().isoformat()}

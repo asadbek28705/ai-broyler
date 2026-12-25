@@ -198,3 +198,21 @@ async def test_agent_says_ai_unavailable_instead_of_silence(org, dry_log, monkey
     worker = Employee(id=902, full_name="Xodim")
     await agent.run("salom", Ctx(chat_id=2, reply_to=6, sender=worker))
     assert not any(chat == 2 for chat, _ in dry_log)
+
+
+def test_report_digest_text_flags_issues():
+    from app.services.report_notify import build_text, has_issue
+    items = [
+        {"title": "Chakana savdo", "totals": {"Jami kg": 2310.3, "Jami summa": 52870650}, "check": "Tekshirildi: to'g'ri"},
+        {"title": "Kirim pullar", "totals": {"Jami": 362055650}, "check": "Diqqat: sarlavhada sana 24.12, yangilanmagan"},
+    ]
+    t = build_text(None, "Go'sht ombori", items)
+    assert "52 870 650" in t and "2 310,3" in t
+    assert "Kamchilik" in t and "Kirim pullar" in t
+    assert not has_issue("Tekshirildi: to'g'ri")
+
+
+def test_report_issue_negations():
+    from app.services.report_notify import has_issue
+    assert not has_issue("Tekshirildi, farq yo'q, xato topilmadi")
+    assert has_issue("Ravshan Chust: farq 400 so'm")

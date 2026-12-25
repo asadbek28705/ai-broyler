@@ -213,6 +213,9 @@ async def t_update_task(ctx: Ctx, a: dict):
         if a.get("note"):
             t.last_update = a["note"]
             db.add(TaskUpdate(task_id=t.id, author_id=ctx.sender.id if ctx.sender else None, text=a["note"]))
+        if a.get("status") == "done" and "hisobot" in (t.title or "").lower():
+            from app.services import report_notify
+            report_notify.queue(t.assignee_id, title=t.title, check=a.get("note"), kind="topshiriq")
         if a.get("new_due_at"):
             t.due_at = _dt(a["new_due_at"])
         if t.status not in ("done", "cancelled"):
@@ -433,7 +436,11 @@ async def t_save_report_data(ctx: Ctx, a: dict):
         db.add(r)
         await db.flush()
         rid = r.id
-    return {"ok": True, "report_data_id": rid, "rows_saved": len(rows)}
+    from app.services import report_notify
+    report_notify.queue(emp_id, title=a["title"], totals=a.get("totals"), check=a.get("check_note"), kind=a["kind"])
+    return {"ok": True, "report_data_id": rid, "rows_saved": len(rows),
+            "note": "Rahbarlarga (Asadbek aka, Xurshid aka, Rashid aka) shaxsiy chatda jamlangan xulosa avtomatik boradi - "
+                    "ularga alohida yozmang."}
 
 
 @tool("submit_report", "Xodim tashlagan hisobotni qabul qilib qayd etish (rejali hisobot uchun).",
@@ -443,6 +450,10 @@ async def t_submit_report(ctx: Ctx, a: dict):
     async with session() as db:
         db.add(ReportSubmission(schedule_id=a["schedule_id"], employee_id=a["employee_id"], for_date=now().date(),
                                 text=a.get("summary"), media_path=ctx.media_path))
+        sch = await db.get(ReportSchedule, a["schedule_id"])
+    if not ctx.media_path:   # rasmli hisobot save_report_data orqali alohida boradi
+        from app.services import report_notify
+        report_notify.queue(a["employee_id"], title=sch.title if sch else "Hisobot", check=a.get("summary"), kind="matn")
     return {"ok": True}
 
 

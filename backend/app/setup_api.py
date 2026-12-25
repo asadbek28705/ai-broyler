@@ -525,6 +525,25 @@ async def chat_history(tg_chat_id: int, limit: int = 300, days: int = 30, downlo
     return list(reversed(out))
 
 
+@router.post("/report-digest/{employee_id}")
+async def report_digest(employee_id: int, day: str | None = None):
+    """Xodimning shu kungi hisobotlari xulosasini rahbarlarga (shaxsiy chat) qayta yuborish."""
+    import json
+    from datetime import date as _date
+
+    from app.db import now
+    from app.models import ReportData
+    from app.services import report_notify
+    d = _date.fromisoformat(day) if day else now().date()
+    async with session() as db:
+        rows = (await db.execute(select(ReportData).where(
+            ReportData.employee_id == employee_id, ReportData.for_date == d).order_by(ReportData.id))).scalars().all()
+    if not rows:
+        raise HTTPException(404, "Bu kunda hisobot yo'q")
+    items = [{"title": r.title, "totals": json.loads(r.totals or "{}"), "check": r.check_note, "kind": r.kind} for r in rows]
+    return {"sent": await report_notify.send_digest(employee_id, items), "reports": len(items)}
+
+
 @router.post("/backfill")
 async def backfill_missed(hours: float = 48, dry: bool = False):
     """Agent o'chiq paytda kelgan javobsiz xabarlarni Telegramdan olib, agentga beradi."""

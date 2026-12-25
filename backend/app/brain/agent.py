@@ -206,6 +206,11 @@ async def _run(trigger: str, ctx: Ctx, role: str) -> list[str]:
                 output_config={"effort": s.llm_effort},
                 **extra,
             )
+            try:
+                from app.services import usage
+                usage.record(getattr(resp, "model", s.llm_model) or s.llm_model, role, resp.usage)
+            except Exception:  # noqa: BLE001
+                log.debug("usage yozilmadi", exc_info=True)
         except (anthropic.APIConnectionError, anthropic.RateLimitError, anthropic.InternalServerError) as e:
             if retries < 3:                     # internet uzilishi / vaqtinchalik xato - biroz kutib qayta urinamiz
                 retries += 1

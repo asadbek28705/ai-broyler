@@ -57,3 +57,5 @@ def _isolated_call_log(tmp_path, monkeypatch):
     """Testlar haqiqiy data/last_calls.json ga yozmasin."""
     from app.services import onboarding
     monkeypatch.setattr(onboarding, "_calls_file", lambda: tmp_path / "last_calls.json")
+    from app.services import usage
+    monkeypatch.setattr(usage, "FILE", tmp_path / "usage.json")

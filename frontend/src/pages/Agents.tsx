@@ -5,6 +5,7 @@ import { ROLE_CODE, ROLE_COLOR } from "../lib/format";
 import { Layout } from "../components/Layout";
 import { Card, Tag } from "../components/ui";
 import { LiveFeed, type FeedItem } from "../components/LiveFeed";
+import { UsageCard } from "../components/UsageCard";
 
 const Office3D = lazy(() => import("../office3d/Office3D"));
 
@@ -27,6 +28,7 @@ export default function Agents() {
           <Office3D />
         </Suspense>
       ) : (<>
+      <UsageCard />
       <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))" }}>
         {data?.agents.map((a) => {
           const busy = a.state !== "idle";
