@@ -99,5 +99,7 @@
   "period.week": "7 kun",
   "period.month": "Shu oy",
   "som": "so'm",
-  "error": "Xatolik yuz berdi"
+  "error": "Xatolik yuz berdi",
+  "nav.departments": "Bo'limlar",
+  "nav.reports": "Hisobotlar"
 }

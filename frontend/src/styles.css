@@ -242,3 +242,58 @@ button.card { width: 100%; }
 
 .theme-btn { width: 100%; justify-content: center; margin-top: 10px; }
 .side .brand .logo { box-shadow: 0 2px 8px var(--accA); }
+
+/* ---------------------------------------------------------------- boshliq paneli */
+.hero { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--acc); border-radius: var(--r); padding: 14px 18px; box-shadow: var(--shadow); }
+.hero-txt { font-size: 15px; font-weight: 550; flex: 1; min-width: 220px; }
+.empty.good { color: var(--ok); }
+.att-row { display: flex; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); align-items: flex-start; }
+.att-row:first-child { border-top: 0; }
+.att-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; flex: none; background: var(--warn); }
+.att-row.report .att-dot, .att-row.task .att-dot { background: var(--bad); }
+.att-body { flex: 1; min-width: 0; }
+.att-sub { color: var(--ink2); font-size: 12.5px; margin-top: 2px; }
+.att-time { font-size: 11.5px; flex: none; }
+.rep-row { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); }
+.rep-row:first-child { border-top: 0; }
+.rep-row .mute { font-size: 12px; }
+.rep-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; font-size: 12px; }
+.rep-row.big { padding: 12px 16px; }
+.rep-text { font-size: 12.5px; color: var(--ink2); margin-top: 4px; }
+.sec-hd { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 2px 10px; }
+.sec-hd h2 { font-size: 15px; margin: 0; }
+.dep-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.dep-card { text-align: left; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; cursor: pointer; display: grid; gap: 6px; align-content: start; box-shadow: var(--shadow); border-top: 3px solid var(--line2); transition: border-color .15s, transform .15s; }
+.dep-card:hover { border-color: var(--acc); transform: translateY(-1px); }
+.dep-card.ok { border-top-color: var(--ok); }
+.dep-card.bad { border-top-color: var(--bad); }
+.dep-top { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.dep-name { font-size: 14.5px; }
+.dep-head { font-size: 12.5px; color: var(--ink2); }
+.dep-line { font-size: 12.5px; color: var(--mute); }
+.clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dep-stats { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--ink2); margin-top: 2px; }
+.stack { display: grid; gap: 16px; align-content: start; }
+.md { font-size: 13.5px; line-height: 1.6; }
+.md h4 { margin: 10px 0 4px; font-size: 14px; }
+.md p { margin: 4px 0; }
+.md ul { margin: 4px 0; padding-left: 20px; }
+.learn-box { border: 1px solid var(--line); border-radius: 8px; margin-top: 10px; overflow: hidden; }
+.learn-hd { width: 100%; display: flex; gap: 8px; align-items: center; font: inherit; color: var(--ink); background: var(--surface2); border: 0; padding: 10px 12px; cursor: pointer; text-align: left; }
+.facts { margin: 0; padding: 10px 12px; display: grid; gap: 10px; }
+.facts dt { color: var(--mute); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.facts dd { margin: 2px 0 0; font-size: 13px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips button { font: 500 12.5px var(--font); color: var(--ink2); background: var(--surface); border: 1px solid var(--line2); border-radius: 99px; padding: 6px 12px; cursor: pointer; }
+.chips button.on { background: var(--acc); border-color: var(--acc); color: #fff; }
+.search { width: 220px; }
+table.people td { vertical-align: middle; }
+@media (max-width: 860px) {
+  .hide-sm { display: none !important; }
+  .hero-txt { font-size: 14px; }
+  .dep-grid { grid-template-columns: 1fr; }
+  .search { width: 100%; }
+  .rep-row { padding: 10px 12px; }
+  .att-row { padding: 12px; }
+}
+@media (max-width: 860px) { table.people td:empty { display: none; } }

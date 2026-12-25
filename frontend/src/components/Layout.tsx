@@ -12,14 +12,16 @@ type SysStatus = {
 
 export const NAV: { to: string; icon: string; key: string; ready: boolean }[] = [
   { to: "/", icon: "today", key: "nav.today", ready: true },
+  { to: "/bolimlar", icon: "depts", key: "nav.departments", ready: true },
+  { to: "/hisobotlar", icon: "reports", key: "nav.reports", ready: true },
+  { to: "/xodimlar", icon: "staff", key: "nav.staff", ready: true },
   { to: "/agentlar", icon: "agents", key: "nav.agents", ready: true },
+  // Ma'lumot kelganda ochiladi (hozircha menyuda ko'rinmaydi)
   { to: "/savdo", icon: "sales", key: "nav.sales", ready: false },
   { to: "/ferma", icon: "farm", key: "nav.farm", ready: false },
   { to: "/ombor", icon: "warehouse", key: "nav.warehouse", ready: false },
-  { to: "/xodimlar", icon: "staff", key: "nav.staff", ready: false },
   { to: "/tarozi", icon: "scale", key: "nav.scale", ready: false },
   { to: "/kameralar", icon: "cameras", key: "nav.cameras", ready: false },
-  { to: "/sozlash", icon: "settings", key: "nav.settings", ready: false },
 ];
 
 function Clock() {
@@ -56,7 +58,7 @@ export function Layout({ title, sub, actions, children }: { title: string; sub?:
           <div><b>{t("app.name")}</b><small>{t("app.sub")}</small></div>
         </div>
         <nav className="nav">
-          {NAV.map((n) => (
+          {NAV.filter((n) => n.ready).map((n) => (
             <NavLink key={n.to} to={n.to} end={n.to === "/"} className={({ isActive }) => (isActive ? "on" : "")}>
               <Icon name={n.icon} />
               <span style={{ flex: 1 }}>{t(n.key)}</span>

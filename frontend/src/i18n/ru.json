@@ -99,5 +99,7 @@
   "period.week": "7 дней",
   "period.month": "Этот месяц",
   "som": "сум",
-  "error": "Произошла ошибка"
+  "error": "Произошла ошибка",
+  "nav.departments": "Отделы",
+  "nav.reports": "Отчёты"
 }

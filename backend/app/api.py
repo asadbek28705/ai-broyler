@@ -478,6 +478,10 @@ from app.stream import router as stream_router  # noqa: E402
 
 app.include_router(stream_router)
 
+from app.overview import router as overview_router  # noqa: E402
+
+app.include_router(overview_router, dependencies=[Depends(auth)])
+
 
 # ------------------------------------------------------------------ yangi dastur (React) - eng oxirida
 SPA_DIR = ROOT / "frontend" / "dist"
