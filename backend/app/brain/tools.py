@@ -153,8 +153,37 @@ async def t_find_emp(ctx: Ctx, a: dict):
                     Department, Employee.department_id == Department.id).where(Employee.active.is_(True)))).all()
                 rows = [(e, d) for e, d in allr
                         if any(w.startswith(x[:5]) or x.startswith(w[:5]) for x in qw for w in _norm_words(e.full_name))][:15]
+        need = [e for e, _ in rows if not e.phone]
+        texts = None
+        if need:   # kartochkada yo'q bo'lsa - agent o'rgangan matnlardan (bo'lim profili, tanishuv) qidiriladi
+            from app.services.people import knowledge_texts, phone_from_texts
+            texts = await knowledge_texts(db)
+            for e in need:
+                p = phone_from_texts(e.full_name, texts)
+                if p:
+                    (await db.get(Employee, e.id)).phone = p
+                    e.phone = p
     return [{"id": e.id, "name": e.full_name, "position": e.position, "department": d.name if d else None,
-             "is_head": e.is_head} for e, d in rows]
+             "is_head": e.is_head, "phone": e.phone, "telegram": bool(e.tg_user_id), "username": e.tg_username}
+            for e, d in rows]
+
+
+@tool("update_employee", "Xodim kartochkasini yangilash: telefon raqami va/yoki lavozimi (aytilgan yoki topilgan bo'lsa).",
+      {"employee_id": {"type": "integer"}, "phone": {"type": "string"}, "position": {"type": "string"}}, ["employee_id"])
+async def t_update_employee(ctx: Ctx, a: dict):
+    from app.services.people import norm_phone
+    async with session() as db:
+        e = await db.get(Employee, a["employee_id"])
+        if not e:
+            return {"error": "topilmadi"}
+        if a.get("phone"):
+            p = norm_phone(a["phone"])
+            if not p:
+                return {"error": "Telefon raqami noto'g'ri (masalan +998901234567)"}
+            e.phone = p
+        if a.get("position"):
+            e.position = a["position"][:120]
+        return {"ok": True, "phone": e.phone, "position": e.position}
 
 
 @tool("list_departments", "Bo'limlar va ularning boshliqlari ro'yxati.", {})

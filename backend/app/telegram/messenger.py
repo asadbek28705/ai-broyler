@@ -71,6 +71,17 @@ async def _send_bot(chat_id: int, text: str, reply_to: int | None, buttons: list
     return msg.message_id
 
 
+def _strip_signatures(text: str) -> str:
+    """Agent imzoni matnga o'zi yozib qo'ygan bo'lsa (🧭 Nazoratchi) - takrorlanmasin."""
+    import re
+    from app.brain.roles import ROLES, signature
+    sigs = {re.sub(r"<[^>]+>", "", signature(r)).strip() for r in ROLES}
+    lines = text.split("\n")
+    while lines and re.sub(r"<[^>]+>", "", lines[0]).strip() in sigs:
+        lines.pop(0)
+    return "\n".join(lines)
+
+
 async def send(
     chat_id: int,
     text: str,
@@ -105,7 +116,7 @@ async def send(
         return OutboundMessage(tg_chat_id=chat_id, employee_id=employee_id, kind=kind, text=text, via="queued",
                                requires_reply=False, resolved=True)
     if sign if sign is not None else settings().sign_messages:
-        text = f"{signature(agent)}\n{text}"
+        text = f"{signature(agent)}\n{_strip_signatures(text)}"
     via, msg_id, errors = None, None, []
 
     async def attempt(name, fn):

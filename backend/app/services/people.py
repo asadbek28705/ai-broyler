@@ -49,3 +49,53 @@ async def find_similar(db, full_name: str, department_id: int | None = None) -> 
         if s > score:
             best, score = e, s
     return best if score >= (2 if not department_id else 1) else None
+
+
+PHONE_RE = None
+
+
+def _phone_re():
+    import re
+    global PHONE_RE
+    if PHONE_RE is None:
+        PHONE_RE = re.compile(r"(?:\+?998|\b)[\s\-()]*(\d{2})[\s\-()]*(\d{3})[\s\-]*(\d{2})[\s\-]*(\d{2})\b")
+    return PHONE_RE
+
+
+def norm_phone(s: str) -> str | None:
+    m = _phone_re().search(s or "")
+    return f"+998{''.join(m.groups())}" if m else None
+
+
+def phone_from_texts(full_name: str, texts: list[str]) -> str | None:
+    """Bo'lim profili / tanishuv yozuvlaridan shu odam ismi bor qatordagi telefon raqamini topadi."""
+    words = _norm_words(full_name)
+    if len(words) < 2:   # bitta so'zli ism (Zair, Asadbek) - qaysi odamniki ekanini aniq bilib bo'lmaydi
+        return None
+    for t in texts:
+        for line in (t or "").splitlines():
+            for part in line.split(";"):
+                if len(words & _norm_words(part)) >= 2:
+                    p = norm_phone(part)
+                    if p:
+                        return p
+    return None
+
+
+async def knowledge_texts(db) -> list[str]:
+    """Agent o'rgangan barcha matnlar: bo'lim profillari, tanishuv javoblari, eslatmalar."""
+    import json
+
+    from sqlalchemy import select
+
+    from app.models import AgentNote, Department, Onboarding
+    out = [d.profile for d in (await db.execute(select(Department))).scalars() if d.profile]
+    for o in (await db.execute(select(Onboarding))).scalars():
+        if o.summary:
+            out.append(o.summary)
+        try:
+            out += [str(n.get("answer", "")) for n in json.loads(o.notes or "[]")]
+        except ValueError:
+            pass
+    out += [n.text for n in (await db.execute(select(AgentNote))).scalars()]
+    return out

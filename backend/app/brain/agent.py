@@ -165,7 +165,7 @@ async def run(trigger: str, ctx: Ctx, role: str | None = None) -> list[str]:
     await activity("working", trigger.splitlines()[0][:200] if trigger else None, agent=role)
     try:
         if not settings().anthropic_api_key:
-            await _ai_unavailable(ctx, "Claude AI kaliti hali kiritilmagan")
+            await _ai_unavailable(ctx, "sun'iy intellekt kaliti hali kiritilmagan")
             return ctx.sent
         sent = await _run(trigger, ctx, role)
         transient = bool(ctx.ai_error) and ("aloqa yo'q" in ctx.ai_error or "chegarasiga" in ctx.ai_error)
@@ -240,27 +240,27 @@ async def _run(trigger: str, ctx: Ctx, role: str) -> list[str]:
                 continue
             if isinstance(e, anthropic.RateLimitError):
                 log.warning("Claude rate limit")
-                ctx.ai_error = "Claude so'rovlar chegarasiga yetdi, birozdan keyin qayta urinaman"
+                ctx.ai_error = "sun'iy intellekt so'rovlar chegarasiga yetdi, birozdan keyin qayta urinaman"
             else:
                 log.error("Claude ulanish xatosi: %s", e)
-                ctx.ai_error = "Claude AI bilan aloqa yo'q (internet)"
+                ctx.ai_error = "sun'iy intellekt bilan aloqa yo'q (internet)"
             break
         except anthropic.RateLimitError:
             log.warning("Claude rate limit")
-            ctx.ai_error = "Claude so'rovlar chegarasiga yetdi, birozdan keyin qayta urinaman"
+            ctx.ai_error = "sun'iy intellekt so'rovlar chegarasiga yetdi, birozdan keyin qayta urinaman"
             break
         except anthropic.AuthenticationError:
             log.error("Claude kaliti noto'g'ri")
-            ctx.ai_error = "Claude AI kaliti noto'g'ri yoki bekor qilingan"
+            ctx.ai_error = "sun'iy intellekt kaliti noto'g'ri yoki bekor qilingan"
             break
         except anthropic.APIStatusError as e:
             log.error("Claude API xato %s: %s", e.status_code, e.message)
-            ctx.ai_error = ("Claude AI hisobida mablag' tugagan" if e.status_code in (400, 402) and
-                            "credit" in str(e.message).lower() else f"Claude AI xatosi ({e.status_code})")
+            ctx.ai_error = ("sun'iy intellekt hisobida mablag' tugagan" if e.status_code in (400, 402) and
+                            "credit" in str(e.message).lower() else f"sun'iy intellekt xatosi ({e.status_code})")
             break
         except anthropic.APIConnectionError as e:
             log.error("Claude ulanish xatosi: %s", e)
-            ctx.ai_error = "Claude AI bilan aloqa yo'q (internet)"
+            ctx.ai_error = "sun'iy intellekt bilan aloqa yo'q (internet)"
             break
 
         if resp.stop_reason == "refusal":

@@ -71,5 +71,5 @@ def summary() -> dict:
         "days": [{"day": k, **{x: d[k][x] for x in ("calls", "input", "output", "cache_read", "usd")}} for k in days],
         "today": d.get(now().date().isoformat()),
         "month_usd": round(sum(v["usd"] for k, v in d.items() if k.startswith(month)), 2),
-        "note": "Narx taxminiy; aniq hisob Anthropic Console'da",
+        "note": "Narx taxminiy",
     }

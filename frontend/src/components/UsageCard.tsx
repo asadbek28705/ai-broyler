@@ -5,7 +5,7 @@ type U = {
   today: { calls: number; usd: number } | null; month_usd: number; note: string;
 };
 
-/** Claude API sarfi: bugun, shu oy va oxirgi kunlar (taxminiy narx). */
+/** Token sarfi: bugun, shu oy va oxirgi kunlar (taxminiy narx). */
 export function UsageCard() {
   const { data } = usePoll<U>("/api/usage", 60000);
   const last = (data?.days ?? []).slice(-14);
@@ -14,7 +14,7 @@ export function UsageCard() {
   const today = data?.today;
   return (
     <div className="card usage">
-      <div className="hd"><h2>Claude AI sarfi</h2><span className="meta">{data?.note}</span></div>
+      <div className="hd"><h2>Token sarfi</h2><span className="meta">{data?.note}</span></div>
       <div className="bd">
         <div className="kpis">
           <div className="kpi"><div className="l">Bugun</div><div className="v">{usd(today?.usd ?? 0)}</div><div className="s">{today?.calls ?? 0} ta murojaat</div></div>

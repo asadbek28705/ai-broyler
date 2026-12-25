@@ -83,7 +83,7 @@ async def set_anthropic(k: KeyIn):
     except anthropic.AuthenticationError as e:
         raise HTTPException(400, "Kalit noto'g'ri") from e
     except anthropic.APIError as e:
-        raise HTTPException(400, f"Claude API xatosi: {e}") from e
+        raise HTTPException(400, f"Sun'iy intellekt xatosi: {e}") from e
     runtime.save_env(anthropic_api_key=key)
     from app.brain import agent
     agent._client = None
@@ -237,7 +237,7 @@ async def agent_test():
     import anthropic
     s = settings()
     if not s.anthropic_api_key:
-        raise HTTPException(400, "Claude kaliti kiritilmagan")
+        raise HTTPException(400, "Sun'iy intellekt kaliti kiritilmagan")
     c = anthropic.AsyncAnthropic(api_key=s.anthropic_api_key)
     r = await c.messages.create(model=s.llm_model, max_tokens=400, output_config={"effort": "low"},
                                 messages=[{"role": "user", "content":

@@ -266,3 +266,18 @@ def test_ack_detection():
         assert is_ack(t), t
     for t in ["Xo'p, lekin ertaga 3 tonna kam keladi", "nechta?", "", "hisobotni yubordim"]:
         assert not is_ack(t), t
+
+
+def test_phone_from_knowledge_and_signature_strip():
+    from app.services.people import phone_from_texts
+    txt = ["- Katyol ishchisi: Abduraxmonov Abduraxmon, +998933402866\n- Boshqa: Alisher Valiyev 90 123 45 67"]
+    assert phone_from_texts("Abduraxmonov Abduraxmon", txt) == "+998933402866"
+    assert phone_from_texts("Valiyev Alisher", txt) == "+998901234567"
+    from app.telegram.messenger import _strip_signatures
+    from app.brain.roles import signature
+    assert _strip_signatures(f"{signature('nazoratchi')}\n{signature('nazoratchi')}\nSalom") == "Salom"
+
+
+def test_phone_single_word_name_not_guessed():
+    from app.services.people import phone_from_texts
+    assert phone_from_texts("Asadbek", ["Asadbek aka so'radi: Abduraxmonov Abduraxmon, +998933402866"]) is None
