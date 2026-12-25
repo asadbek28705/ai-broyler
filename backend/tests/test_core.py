@@ -243,3 +243,9 @@ def test_quiet_window_logic():
     assert not in_window(datetime(2026, 12, 25, 8, 0), a, b)
     assert not in_window(datetime(2026, 12, 25, 23, 59), a, b)
     assert in_window(datetime(2026, 12, 25, 23, 30), 22 * 60, 7 * 60)   # yarim tundan o'tadigan oraliq
+
+
+def test_name_norm_cyrillic_variants():
+    from app.services.people import _norm_words
+    assert _norm_words("Яндашев Қахрамон") & _norm_words("Qahramon")
+    assert _norm_words("Қаҳрамон") == _norm_words("Qaxramon")

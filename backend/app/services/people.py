@@ -30,6 +30,7 @@ def _norm_words(name: str) -> set[str]:
     s = "".join(cyr.get(ch, ch) for ch in name.lower())
     s = s.replace("ʻ", "'").replace("‘", "'").replace("’", "'")
     s = s.replace("yo", "e").replace("ye", "e").replace("y", "i").replace("o'", "u").replace("g'", "g")
+    s = s.replace("x", "h").replace("'", "")   # Қаҳрамон / Қахрамон / Qahramon / Qaxramon - bir xil
     return {w for w in re.findall(r"[a-zа-я]+", s) if len(w) >= 4}
 
 

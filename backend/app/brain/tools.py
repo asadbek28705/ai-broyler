@@ -36,6 +36,7 @@ class Ctx:
     ai_error: str | None = None
     voice: bool = False   # telefon suhbati: reply matni Telegramga emas, ovozga aytiladi
     raw_sender_id: int | None = None   # ro'yxatda yo'q yozuvchining Telegram ID si
+    retry_n: int = 0                   # Claude bilan aloqa uzilganda qayta urinishlar soni
 
 
 Handler = Callable[[Ctx, dict], Awaitable[Any]]
@@ -144,6 +145,14 @@ async def t_find_emp(ctx: Ctx, a: dict):
             Department, Employee.department_id == Department.id).where(
             or_(Employee.full_name.ilike(q), Employee.position.ilike(q), Department.name.ilike(q),
                 Employee.tg_username.ilike(q)), Employee.active.is_(True)).limit(15))).all()
+        if not rows:   # kirill/lotin, x/h, o'/u farqlari bilan yozilgan ism
+            from app.services.people import _norm_words
+            qw = _norm_words(a["query"])
+            if qw:
+                allr = (await db.execute(select(Employee, Department).outerjoin(
+                    Department, Employee.department_id == Department.id).where(Employee.active.is_(True)))).all()
+                rows = [(e, d) for e, d in allr
+                        if any(w.startswith(x[:5]) or x.startswith(w[:5]) for x in qw for w in _norm_words(e.full_name))][:15]
     return [{"id": e.id, "name": e.full_name, "position": e.position, "department": d.name if d else None,
              "is_head": e.is_head} for e, d in rows]
 

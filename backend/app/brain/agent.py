@@ -168,6 +168,19 @@ async def run(trigger: str, ctx: Ctx, role: str | None = None) -> list[str]:
             await _ai_unavailable(ctx, "Claude AI kaliti hali kiritilmagan")
             return ctx.sent
         sent = await _run(trigger, ctx, role)
+        transient = bool(ctx.ai_error) and ("aloqa yo'q" in ctx.ai_error or "chegarasiga" in ctx.ai_error)
+        if transient:
+            # vaqtinchalik uzilish: darrov "javob bera olmayman" demaymiz - 2, 5, 10 daqiqadan keyin qayta urinamiz
+            attempt = ctx.retry_n
+            if attempt < 3 and not ctx.sent:
+                import copy
+                delay = (120, 300, 600)[attempt]
+                log.warning("Claude bilan aloqa yo'q - %d soniyadan keyin qayta urinaman (%d)", delay, attempt + 1)
+                c2 = copy.copy(ctx)
+                c2.ai_error, c2.sent = None, []
+                c2.retry_n = attempt + 1
+                asyncio.get_running_loop().create_task(_retry_later(delay, trigger, c2, role))
+                return sent
         if ctx.ai_error:
             await _ai_unavailable(ctx, ctx.ai_error)
         return sent
@@ -288,6 +301,11 @@ def _describe(name: str, args: dict) -> str:
     if "amount" in args:
         detail = f"{args['amount']:,.0f} so'm".replace(",", " ") + (f" - {detail}" if detail else "")
     return f"{verb}: {str(detail)[:160]}" if detail else verb
+
+
+async def _retry_later(delay: int, trigger: str, ctx: Ctx, role: str) -> None:
+    await asyncio.sleep(delay)
+    await run(trigger, ctx, role)
 
 
 async def _ai_unavailable(ctx: Ctx, why: str) -> None:
