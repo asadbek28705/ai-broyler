@@ -133,6 +133,8 @@ def _should_think(inc: Incoming, chat: Chat, emp, closed, replied_to_agent) -> b
         return False
     if inc.is_private or inc.mentions_agent or replied_to_agent or closed:
         return True
+    if emp and emp.is_director and chat.enabled and len((inc.text or "").strip()) >= 3:
+        return True  # rahbar guruhga yozgani - odatda agentga buyruq yoki savol
     if inc.media_path and chat.kind in ("client", "reports", "department", "management", "scale", "work"):
         return True  # chek, hisobot rasmi
     text = (inc.text or "").lower()

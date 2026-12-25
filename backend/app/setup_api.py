@@ -544,6 +544,22 @@ async def report_digest(employee_id: int, day: str | None = None):
     return {"sent": await report_notify.send_digest(employee_id, items), "reports": len(items)}
 
 
+@router.post("/groups/{tg_chat_id}/greet-learn")
+async def group_greet_learn(tg_chat_id: int, greet: bool = True):
+    """Guruhga "qo'shildim" deb yozish (ixtiyoriy) va guruhni hozir o'rganish."""
+    from app.services import groups
+    async with session() as db:
+        c = (await db.execute(select(Chat).where(Chat.tg_chat_id == tg_chat_id))).scalars().first()
+    if not c or not c.enabled:
+        raise HTTPException(404, "Guruh yoqilmagan")
+    if greet:
+        await groups.greet_and_learn(tg_chat_id)
+        text = "ok"
+    else:
+        text = await groups.learn_group(c, min_msgs=0)
+    return {"ok": True, "learned": text}
+
+
 @router.post("/backfill")
 async def backfill_missed(hours: float = 48, dry: bool = False):
     """Agent o'chiq paytda kelgan javobsiz xabarlarni Telegramdan olib, agentga beradi."""

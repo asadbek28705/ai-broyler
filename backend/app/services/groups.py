@@ -76,6 +76,8 @@ async def on_joined(tg_chat_id: int, title: str | None, members: int | None = No
         if b.tg_user_id:
             await send(b.tg_user_id, text, employee_id=b.id, kind="info")
     log.info("Yangi guruh yoqildi: %s (%s) bo'lim=%s", title, tg_chat_id, dep.name if dep else None)
+    import asyncio
+    asyncio.get_running_loop().create_task(greet_and_learn(tg_chat_id))
 
 
 async def scan_new_groups() -> int:
@@ -103,51 +105,95 @@ xabarlari va guruh haqida avval bilganlaringiz bor. Qisqa, aniq, o'zbek lotin yo
 Faqat xabarlarda bor narsani yozing, o'ylab topmang. 12 qatordan oshmasin."""
 
 
-async def learn_daily() -> int:
-    """Har kuni kechqurun: har bir faol guruh bo'yicha bugungi bilim (1 ta AI chaqiruvi / guruh)."""
+async def learn_group(c: Chat, min_msgs: int = 2) -> str | None:
+    """Bitta guruhning bugungi xabarlaridan bilim yig'adi va AgentNote ga yozadi."""
     from app.brain.agent import client
     from app.config import settings
     since = now().replace(hour=0, minute=0, second=0, microsecond=0)
     async with session() as db:
+        msgs = (await db.execute(select(InboundMessage).where(
+            InboundMessage.tg_chat_id == c.tg_chat_id, InboundMessage.created_at >= since).order_by(
+            InboundMessage.id))).scalars().all()
+        outs = (await db.execute(select(OutboundMessage).where(
+            OutboundMessage.tg_chat_id == c.tg_chat_id, OutboundMessage.sent_at >= since).order_by(
+            OutboundMessage.id))).scalars().all()
+        notes = (await db.execute(select(AgentNote).where(AgentNote.subject == f"group:{c.tg_chat_id}").order_by(
+            AgentNote.id.desc()).limit(3))).scalars().all()
+    lines = [f"{m.created_at:%H:%M} {m.sender_name or '?'}: {(m.text or '[rasm/fayl]')[:400]}" for m in msgs[-150:]]
+    lines += [f"{o.sent_at:%H:%M} AGENT: {re.sub(r'<[^>]+>', '', o.text or '')[:200]}" for o in outs[-40:]]
+    members = await _members_text(c.tg_chat_id)
+    if len(msgs) < min_msgs and not members:
+        return None
+    lines.sort()
+    prev = "\n".join(n.text for n in reversed(notes)) or "yo'q"
+    try:
+        resp = await client().messages.create(
+            model=settings().llm_model, max_tokens=1200,
+            messages=[{"role": "user", "content": f"{LEARN_PROMPT}\n\nGuruh: {c.title}\n\nA'zolar:\n{members}\n\n"
+                                                  f"Avvalgi bilim:\n{prev}\n\nBugungi xabarlar:\n" + ("\n".join(lines) or "(hali yo'q)")}])
+        try:
+            from app.services import usage
+            usage.record(settings().llm_model, "o'rganish", resp.usage)
+        except Exception:  # noqa: BLE001
+            pass
+        text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
+    except Exception:  # noqa: BLE001
+        log.exception("guruh bilimi yig'ilmadi: %s", c.title)
+        return None
+    if text:
+        async with session() as db:
+            db.add(AgentNote(subject=f"group:{c.tg_chat_id}", text=f"{now():%d.%m.%Y %H:%M} o'rganish — {c.title}:\n{text}"))
+    return text or None
+
+
+async def _members_text(tg_chat_id: int) -> str:
+    """Guruh a'zolari: ism va bazadagi lavozimi (bo'lsa)."""
+    from app.telegram.messenger import clients
+    if clients.userbot is None:
+        return ""
+    out = []
+    try:
+        async with session() as db:
+            emps = {e.tg_user_id: e for e in (await db.execute(select(Employee).where(Employee.tg_user_id.is_not(None)))).scalars()}
+        async for u in clients.userbot.iter_participants(tg_chat_id, limit=200):
+            if getattr(u, "bot", False) or u.id == clients.agent_user_id:
+                continue
+            nm = " ".join(filter(None, [u.first_name, u.last_name])) or (u.username or str(u.id))
+            e = emps.get(u.id)
+            out.append(f"- {nm}" + (f" — {uz_latin(e.full_name)}, {uz_latin(e.position or '')}" if e else " — ro'yxatda yo'q"))
+    except Exception:  # noqa: BLE001
+        log.debug("a'zolar olinmadi", exc_info=True)
+    return "\n".join(out)
+
+
+async def learn_daily() -> int:
+    """Har kuni kechqurun: har bir faol guruh bo'yicha bugungi bilim (1 ta AI chaqiruvi / guruh)."""
+    async with session() as db:
         chats = (await db.execute(select(Chat).where(Chat.enabled.is_(True), Chat.kind != "private"))).scalars().all()
     done = 0
     for c in chats:
-        async with session() as db:
-            msgs = (await db.execute(select(InboundMessage).where(
-                InboundMessage.tg_chat_id == c.tg_chat_id, InboundMessage.created_at >= since).order_by(
-                InboundMessage.id))).scalars().all()
-            outs = (await db.execute(select(OutboundMessage).where(
-                OutboundMessage.tg_chat_id == c.tg_chat_id, OutboundMessage.sent_at >= since).order_by(
-                OutboundMessage.id))).scalars().all()
-            notes = (await db.execute(select(AgentNote).where(AgentNote.subject == f"group:{c.tg_chat_id}").order_by(
-                AgentNote.id.desc()).limit(3))).scalars().all()
-        if len(msgs) < 2:
-            continue
-        lines = [f"{m.created_at:%H:%M} {m.sender_name or '?'}: {(m.text or '[rasm/fayl]')[:400]}" for m in msgs[-150:]]
-        lines += [f"{o.sent_at:%H:%M} AGENT: {re.sub(r'<[^>]+>', '', o.text or '')[:200]}" for o in outs[-40:]]
-        lines.sort()
-        prev = "\n".join(n.text for n in reversed(notes)) or "yo'q"
-        try:
-            resp = await client().messages.create(
-                model=settings().llm_model, max_tokens=1200,
-                messages=[{"role": "user", "content": f"{LEARN_PROMPT}\n\nGuruh: {c.title}\n\nAvvalgi bilim:\n{prev}\n\n"
-                                                      f"Bugungi xabarlar:\n" + "\n".join(lines)}])
-            try:
-                from app.services import usage
-                usage.record(settings().llm_model, "o'rganish", resp.usage)
-            except Exception:  # noqa: BLE001
-                pass
-            text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
-        except Exception:  # noqa: BLE001
-            log.exception("guruh bilimi yig'ilmadi: %s", c.title)
-            continue
-        if not text:
-            continue
-        async with session() as db:
-            db.add(AgentNote(subject=f"group:{c.tg_chat_id}", text=f"{now():%d.%m.%Y} kunlik o'rganish — {c.title}:\n{text}"))
-        done += 1
+        if await learn_group(c):
+            done += 1
     log.info("Kunlik guruh o'rganishi: %d guruh", done)
     return done
+
+
+async def greet_and_learn(tg_chat_id: int) -> None:
+    """Qo'shilgan guruhga darhol "qo'shildim" deb yozadi va guruhni o'rganadi."""
+    import asyncio
+
+    from app.telegram.messenger import send
+    async with session() as db:
+        c = (await db.execute(select(Chat).where(Chat.tg_chat_id == tg_chat_id))).scalars().first()
+        dep = await db.get(Department, c.department_id) if c and c.department_id else None
+    if not c:
+        return
+    await send(tg_chat_id, "🧭 <b>Nazoratchi</b>\nAssalomu alaykum! Guruhga qo'shildim ✅\n"
+               + (f"Bu guruhni <b>{html.escape(uz_latin(dep.name), quote=False)}</b> bo'limi ishi sifatida kuzataman. " if dep else "")
+               + "Hisobotlarni o'qib, tekshirib boraman. Savol bo'lsa, shu yerga yozing yoki @ai_nazoratchi deb belgilang — aniq javob beraman.",
+               kind="info")
+    await asyncio.sleep(5)
+    await learn_group(c, min_msgs=0)
 
 
 async def cleanup_old_notes(days: int = 60) -> None:
