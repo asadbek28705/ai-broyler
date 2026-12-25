@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     # --- Nazorat qoidalari (daqiqalarda) ---
     reply_wait_min: int = 30          # xabar o'qilgandan keyin javob kutish
     unread_wait_min: int = 60         # o'qilmagan xabarni qayta yuborish
-    max_nags_before_escalation: int = 3
+    max_nags_before_escalation: int = 2
     task_checkin_default_min: int = 240
     desk_absence_alert_min: int = 20  # ish joyida yo'qlik chegarasi
     work_start: str = "08:00"
