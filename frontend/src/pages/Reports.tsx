@@ -5,6 +5,7 @@ import { Card } from "../components/ui";
 import { TaskDialog, type DialogState } from "../components/TaskDialog";
 import { time, useWords, weekdays, type Overview, type Report } from "../lib/overview";
 import { StatusTag } from "./Today";
+import { ReportTables } from "../components/ReportTables";
 
 export default function Reports() {
   const w = useWords();
@@ -24,6 +25,7 @@ export default function Reports() {
         <button className={f === "done" ? "on" : ""} onClick={() => setF("done")}>{w.done} · {cnt("done")}</button>
       </div>
       <div className="grid g12">
+        <ReportTables />
         <Card span={8} title={w.todayReports} scroll={false}>
           {rows.length === 0 && <div className="empty">{w.noReports}</div>}
           {rows.map((r) => (

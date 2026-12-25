@@ -1,6 +1,8 @@
 """Agent ishlata oladigan asboblar (Claude tool use). Har bir asbob - bazaga yoki Telegramga harakat."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import html
 import json
 import re
@@ -370,6 +372,70 @@ async def t_list_meetings(ctx: Ctx, a: dict):
 
 
 # =================================================================== Hisobotlar
+@tool("save_report_data",
+      "Xodim tashlagan hisobot RASMI yoki jadvalidagi BARCHA ma'lumotni bazaga saqlash. Har bir hisobot rasmi uchun "
+      "alohida chaqiring. Rasmdagi har bir qatorni, har bir ustunni o'zgartirmasdan, yaxlitlamasdan, tushirib "
+      "qoldirmasdan yozing (sonlar - raqam ko'rinishida, masalan 52870650). Jami qatorlarni totals ga yozing. "
+      "Hisob-kitobni (kg x narx = summa, ustunlar yig'indisi) tekshirib, natijasini check_note ga yozing.",
+      {"kind": {"type": "string", "enum": ["chakana_savdo", "magazin_berilgan", "ulgurji_savdo", "qarzdorlik",
+                                           "kirim_pullar", "omborga_kirim", "ishlab_chiqarish", "xarajat", "boshqa"]},
+       "for_date": {"type": "string", "description": "Hisobot sanasi YYYY-MM-DD (rasmda yozilgani)"},
+       "title": {"type": "string", "description": "Rasmdagi sarlavha aynan"},
+       "columns": {"type": "array", "items": {"type": "string"}, "description": "Ustun nomlari, chapdan o'ngga"},
+       "rows": {"type": "array", "items": {"type": "array"}, "description": "Har bir qator: ustunlar tartibida qiymatlar"},
+       "totals": {"type": "object", "description": "Jami/yakuniy qiymatlar: {\"Jami kg\": 2310.3, ...}"},
+       "check_note": {"type": "string", "description": "Tekshiruv: to'g'ri yoki qaysi qatorda farq bor"},
+       "employee_id": {"type": "integer", "description": "Hisobotni tashlagan xodim"}},
+      ["kind", "for_date", "title", "columns", "rows"])
+async def t_save_report_data(ctx: Ctx, a: dict):
+    import json
+    import shutil
+    from datetime import date as _date
+
+    from app.config import ROOT
+    from app.models import ReportData
+    try:
+        d = _date.fromisoformat(str(a["for_date"])[:10])
+    except ValueError:
+        return {"error": "for_date YYYY-MM-DD bo'lishi kerak"}
+    rows = a.get("rows") or []
+    if not rows:
+        return {"error": "rows bo'sh - rasmdagi barcha qatorlarni yozing"}
+    media = None
+    if ctx.media_path:
+        try:  # rasmni doimiy joyga ko'chiramiz (zaxiraga ham tushadi)
+            dst = ROOT / "data" / "reports" / f"{d.isoformat()}"
+            dst.mkdir(parents=True, exist_ok=True)
+            src = Path(ctx.media_path)
+            target = dst / src.name
+            if not target.exists():
+                shutil.copy2(src, target)
+            media = str(target)
+        except Exception:  # noqa: BLE001
+            media = ctx.media_path
+    emp_id = a.get("employee_id") or (ctx.sender.id if ctx.sender else None)
+    dep_id = None
+    if emp_id:
+        e = await _emp(emp_id)
+        dep_id = e.department_id
+    async with session() as db:
+        if ctx.chat_id and ctx.reply_to:
+            old = (await db.execute(select(ReportData).where(
+                ReportData.tg_chat_id == ctx.chat_id, ReportData.tg_message_id == ctx.reply_to))).scalars().first()
+            if old:
+                await db.delete(old)
+        r = ReportData(for_date=d, kind=a["kind"], title=a["title"][:300], employee_id=emp_id, department_id=dep_id,
+                       tg_chat_id=ctx.chat_id, tg_message_id=ctx.reply_to,
+                       columns=json.dumps(a.get("columns") or [], ensure_ascii=False),
+                       rows=json.dumps(rows, ensure_ascii=False),
+                       totals=json.dumps(a.get("totals") or {}, ensure_ascii=False) if a.get("totals") else None,
+                       check_note=a.get("check_note"), media_path=media)
+        db.add(r)
+        await db.flush()
+        rid = r.id
+    return {"ok": True, "report_data_id": rid, "rows_saved": len(rows)}
+
+
 @tool("submit_report", "Xodim tashlagan hisobotni qabul qilib qayd etish (rejali hisobot uchun).",
       {"schedule_id": {"type": "integer"}, "employee_id": {"type": "integer"}, "summary": {"type": "string"}},
       ["schedule_id", "employee_id"])

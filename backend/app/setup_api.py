@@ -495,6 +495,36 @@ async def call_employees(p: CallEmployeesIn):
     return [await t_call_employee(ctx, {"employee_id": i, "purpose": p.purpose}) for i in p.employee_ids]
 
 
+@router.get("/telegram/history/{tg_chat_id}")
+async def chat_history(tg_chat_id: int, limit: int = 300, days: int = 30, download: bool = False):
+    """Ruxsat berilgan guruh tarixini O'QISH uchun (agent hech narsa yozmaydi). Ish tartibini o'rganishga."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.models import Chat
+    async with session() as db:
+        c = (await db.execute(select(Chat).where(Chat.tg_chat_id == tg_chat_id))).scalars().first()
+    if not c or not c.enabled:
+        raise HTTPException(403, "Bu chat ruxsat ro'yxatida emas")
+    if clients.userbot is None:
+        raise HTTPException(503, "Agent akkaunti ulanmagan")
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    out = []
+    async for m in clients.userbot.iter_messages(tg_chat_id, limit=min(limit, 1000)):
+        if m.date < since:
+            break
+        snd = await m.get_sender()
+        nm = " ".join(filter(None, [getattr(snd, "first_name", None), getattr(snd, "last_name", None)])) or getattr(snd, "title", "")
+        kind = "photo" if m.photo else "voice" if m.voice else "file" if m.document else "text"
+        path = None
+        if download and m.photo:
+            from app.telegram.userbot import MEDIA_DIR
+            MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+            path = str(await m.download_media(file=str(MEDIA_DIR / f"{tg_chat_id}_{m.id}")))
+        out.append({"path": path, "id": m.id, "date": m.date.astimezone().strftime("%Y-%m-%d %H:%M"), "from": nm, "kind": kind,
+                    "file": (m.file.name if m.file and m.document else None), "text": m.raw_text or ""})
+    return list(reversed(out))
+
+
 @router.post("/backfill")
 async def backfill_missed(hours: float = 48, dry: bool = False):
     """Agent o'chiq paytda kelgan javobsiz xabarlarni Telegramdan olib, agentga beradi."""

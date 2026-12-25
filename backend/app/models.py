@@ -425,3 +425,22 @@ class Onboarding(Base):
     nag_level: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     nag_for_msg_id: Mapped[int | None] = mapped_column(Integer)   # qaysi savol uchun (yangi savolda qaytadan)
     report_chat_id: Mapped[int | None] = mapped_column(BigInteger)  # natija (tanishtiruv) tashlanadigan guruh
+
+
+class ReportData(Base):
+    """Xodim tashlagan hisobot (odatda rasm/Excel) dan o'qilgan TO'LIQ ma'lumot: har bir qator saqlanadi."""
+    __tablename__ = "report_data"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    for_date: Mapped[date] = mapped_column(Date, index=True)
+    kind: Mapped[str] = mapped_column(String(40))      # chakana_savdo, magazin_berilgan, ulgurji_savdo, qarzdorlik, kirim_pullar...
+    title: Mapped[str] = mapped_column(String(300))
+    employee_id: Mapped[int | None] = mapped_column(ForeignKey("employees.id"))
+    department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id"))
+    tg_chat_id: Mapped[int | None] = mapped_column(BigInteger)
+    tg_message_id: Mapped[int | None] = mapped_column(BigInteger)
+    columns: Mapped[str] = mapped_column(Text)          # JSON: ["Mahsulot", "Kg", "Narx", "Summa"]
+    rows: Mapped[str] = mapped_column(Text)             # JSON: [[...], ...] - rasmdagi har bir qator
+    totals: Mapped[str | None] = mapped_column(Text)    # JSON: {"Jami kg": 2310.3, "Jami summa": 52870650}
+    check_note: Mapped[str | None] = mapped_column(Text)  # hisob-kitob tekshiruvi natijasi / nomuvofiqliklar
+    media_path: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)

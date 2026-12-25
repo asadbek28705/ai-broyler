@@ -5,6 +5,6 @@ D=/var/backups/chorkesar-agent
 mkdir -p "$D"; chmod 700 "$D"
 T=$(date +%Y%m%d)
 sudo -u postgres pg_dump agent | gzip > "$D/baza_$T.sql.gz.tmp" && mv "$D/baza_$T.sql.gz.tmp" "$D/baza_$T.sql.gz"
-tar czf "$D/fayllar_$T.tgz" -C /opt/chorkesar-agent .env data/agent_userbot.session config 2>/dev/null || true
+tar czf "$D/fayllar_$T.tgz" -C /opt/chorkesar-agent .env data/agent_userbot.session data/reports config 2>/dev/null || true
 chmod 600 "$D"/*
 find "$D" -type f -mtime +30 -delete

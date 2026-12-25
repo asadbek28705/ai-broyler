@@ -262,3 +262,39 @@ async def department(dep_id: int):
                     "employee": name(emp_by_id.get(x.subject_employee_id)), "employee_id": x.subject_employee_id}
                    for x in escs if x.subject_employee_id in ids],
     }
+
+
+@router.get("/report-data")
+async def report_data(day: str | None = None):
+    """Rasmdan o'qilgan hisobotlar (to'liq jadval). day=YYYY-MM-DD, bo'lmasa bugun."""
+    from datetime import date as _date
+
+    from app.models import ReportData
+    d = _date.fromisoformat(day) if day else now().date()
+    async with session() as db:
+        items = (await db.execute(select(ReportData).where(ReportData.for_date == d).order_by(ReportData.id))).scalars().all()
+        emps = {e.id: e for e in (await db.execute(select(Employee))).scalars()}
+        days = [x for (x,) in (await db.execute(select(ReportData.for_date).distinct().order_by(
+            ReportData.for_date.desc()).limit(60))).all()]
+    return {"day": d.isoformat(), "days": [x.isoformat() for x in days], "items": [{
+        "id": r.id, "kind": r.kind, "title": uz_latin(r.title), "employee": name(emps.get(r.employee_id)),
+        "columns": json.loads(r.columns), "rows": json.loads(r.rows),
+        "totals": json.loads(r.totals) if r.totals else {}, "check": uz_latin(r.check_note) if r.check_note else None,
+        "photo": bool(r.media_path), "at": r.created_at.isoformat()} for r in items]}
+
+
+@router.get("/report-data/{rid}/photo")
+async def report_photo(rid: int):
+    from fastapi.responses import FileResponse
+
+    from app.config import ROOT
+    from app.models import ReportData
+    async with session() as db:
+        r = await db.get(ReportData, rid)
+    if not r or not r.media_path:
+        raise HTTPException(404)
+    from pathlib import Path
+    p = Path(r.media_path).resolve()
+    if not p.is_file() or not p.is_relative_to((ROOT / "data").resolve()):
+        raise HTTPException(404)
+    return FileResponse(p)
