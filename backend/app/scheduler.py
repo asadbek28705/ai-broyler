@@ -151,4 +151,7 @@ def build() -> AsyncIOScheduler:
     hh, mm = s.daily_summary_time.split(":")
     sch.add_job(daily_summary, "cron", hour=int(hh), minute=int(mm), id="daily_summary")
     sch.add_job(debt_reminders, "cron", day_of_week="mon", hour=10, minute=0, id="debt_reminders")
+    from app.services import groups as _groups
+    sch.add_job(_groups.learn_daily, "cron", hour=21, minute=30, id="groups_learn", max_instances=1)
+    sch.add_job(_groups.cleanup_old_notes, "cron", hour=3, minute=10, id="groups_notes_cleanup")
     return sch

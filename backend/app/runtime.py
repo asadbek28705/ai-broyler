@@ -140,6 +140,13 @@ async def start_all() -> None:
         except Exception:  # noqa: BLE001
             log.exception("javobsiz xabarlarni tiklashda xato")
         try:
+            from app.services import groups
+            n = await groups.scan_new_groups()
+            if n:
+                log.info("O'chiq paytda qo'shilgan %d ta yangi guruh yoqildi", n)
+        except Exception:  # noqa: BLE001
+            log.exception("yangi guruhlarni tekshirishda xato")
+        try:
             from app.telegram.userbot import backfill
             got = await backfill(hours=24)
             if got:

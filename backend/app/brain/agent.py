@@ -73,6 +73,12 @@ async def build_context(ctx: Ctx, trigger: str) -> str:
             if chat and chat.client_id:
                 c = await db.get(Client, chat.client_id)
                 desc += f"\nBu mijoz guruhi: {c.name} (client_id={c.id})"
+            if ctx.chat_id < 0:   # shu guruh haqida o'rganilgan bilim (kunlik o'rganishdan)
+                from app.models import AgentNote
+                gn = (await db.execute(select(AgentNote).where(AgentNote.subject == f"group:{ctx.chat_id}").order_by(
+                    AgentNote.id.desc()).limit(2))).scalars().all()
+                if gn:
+                    desc += "\nBu guruh haqida bilganlaringiz:\n" + "\n".join(n.text[:1200] for n in reversed(gn))
             if chat and chat.department_id:
                 d = await db.get(Department, chat.department_id)
                 desc += f"\nBu bo'lim guruhi: {d.name if d else ''} (department_id={chat.department_id})"

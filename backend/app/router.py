@@ -133,13 +133,19 @@ def _should_think(inc: Incoming, chat: Chat, emp, closed, replied_to_agent) -> b
         return False
     if inc.is_private or inc.mentions_agent or replied_to_agent or closed:
         return True
-    if inc.media_path and chat.kind in ("client", "reports", "department", "management", "scale"):
+    if inc.media_path and chat.kind in ("client", "reports", "department", "management", "scale", "work"):
         return True  # chek, hisobot rasmi
     text = (inc.text or "").lower()
     if any(w in text for w in TRIGGER_WORDS):
         return True
     if chat.kind == "client":
         return True
+    if chat.kind in ("department", "work", "reports", "management") and chat.enabled:
+        # bo'lim guruhlari: savol, agentga murojaat va matnli hisobot/uzun ish xabarlari - javob beriladi
+        if "?" in text or any(w in text for w in ("ai ", "ai,", "agent", "nazoratchi", "bot", "суний", "sun'iy", "suniy")):
+            return True
+        if len(text) >= 40:
+            return True
     if chat.kind == "general" and chat.enabled:
         # asosiy ish guruhi: yangi odamlar o'zini tanishtiradi, xodimlar ish haqida yozadi - hammasini kuzatamiz
         if not emp:

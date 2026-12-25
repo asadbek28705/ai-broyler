@@ -56,6 +56,19 @@ async def start(client: TelegramClient | None = None) -> TelegramClient | None:
     async def on_message(ev: events.NewMessage.Event):
         await process_message(client, ev.message, ev.chat_id, ev.is_private)
 
+    @client.on(events.ChatAction())
+    async def on_action(ev: events.ChatAction.Event):
+        # agent akkaunti yangi guruhga qo'shildi
+        try:
+            if (ev.user_added or ev.user_joined) and clients.agent_user_id in (ev.user_ids or []):
+                chat = await ev.get_chat()
+                by = await ev.get_added_by() if ev.user_added else None
+                from app.services import groups
+                await groups.on_joined(ev.chat_id, getattr(chat, "title", None), getattr(chat, "participants_count", None),
+                                       " ".join(filter(None, [getattr(by, "first_name", None), getattr(by, "last_name", None)])) or None)
+        except Exception:  # noqa: BLE001
+            log.exception("yangi guruhni qayta ishlashda xato")
+
     @client.on(events.MessageRead(inbox=False))
     async def on_read(ev: events.MessageRead.Event):
         # Shaxsiy chatda xodim agent xabarini o'qidi
