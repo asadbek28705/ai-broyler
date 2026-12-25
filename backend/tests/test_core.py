@@ -249,3 +249,12 @@ def test_name_norm_cyrillic_variants():
     from app.services.people import _norm_words
     assert _norm_words("Яндашев Қахрамон") & _norm_words("Qahramon")
     assert _norm_words("Қаҳрамон") == _norm_words("Qaxramon")
+
+
+def test_report_digest_array_totals():
+    from app.services.report_notify import build_text
+    items = [{"title": "Go'sht ombori harakati", "check": "to'g'ri",
+              "columns": ["Mahsulot", "Kun boshiga kg", "Kirim kg", "Chiqim kg", "Kun oxiriga kg"],
+              "totals": {"JAMI": [92559.5, 21637.4, 21137.2, 93059.7]}}]
+    t = build_text(None, None, items)
+    assert "Kun boshiga kg: 92 559,5" in t and "Kun oxiriga kg: 93 059,7" in t

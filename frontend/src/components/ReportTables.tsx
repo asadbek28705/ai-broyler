@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 
 type RD = {
   id: number; kind: string; title: string; employee: string | null; columns: string[];
-  rows: (string | number | null)[][]; totals: Record<string, number | null>; check: string | null; photo: boolean; at: string;
+  rows: (string | number | null)[][]; totals: Record<string, number | null | (number | null)[]>; check: string | null; photo: boolean; at: string;
 };
 type Resp = { day: string; days: string[]; items: RD[] };
 
@@ -15,6 +15,37 @@ const KIND: Record<string, string> = {
 };
 const fmt = (v: string | number | null | undefined) =>
   v == null || v === "" ? "" : typeof v === "number" ? v.toLocaleString("ru-RU", { maximumFractionDigits: 2 }).replace(/,/g, ",") : String(v);
+
+/** Jami qiymatlar: oddiy son - kartochka; bir nechta son (ustunlar bo'yicha jami) - ustun nomlari bilan jadval. */
+function Totals({ r }: { r: RD }) {
+  const scal = Object.entries(r.totals).filter(([, v]) => v != null && !Array.isArray(v)) as [string, number][];
+  const arr = Object.entries(r.totals).filter(([, v]) => Array.isArray(v)) as [string, (number | null)[]][];
+  const n = arr.length ? Math.max(...arr.map(([, v]) => v.length)) : 0;
+  const heads = n ? r.columns.slice(-n) : [];
+  return (
+    <>
+      {scal.length > 0 && (
+        <div className="rd-totals">
+          {scal.map(([k, v]) => <span key={k}><small>{k}</small><b>{fmt(v)}</b></span>)}
+        </div>
+      )}
+      {arr.length > 0 && (
+        <div className="rd-body" style={{ paddingTop: 0 }}>
+          <div className="rd-scroll">
+            <table className="rd-table rd-sum">
+              <thead><tr><th>Jami</th>{heads.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+              <tbody>{arr.map(([k, v]) => (
+                <tr key={k} className={/^(жами|jami)$/i.test(k.trim()) ? "grand" : ""}>
+                  <td><b>{k}</b></td>{v.map((x, i) => <td key={i} className="n">{fmt(x)}</td>)}
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
 
 /** Xodimlar tashlagan hisobot rasmlaridan o'qilgan to'liq jadvallar (bitta ham qator tushib qolmaydi). */
 export function ReportTables() {
@@ -46,11 +77,7 @@ export function ReportTables() {
               <span className="mute rd-meta">{r.employee} · {r.rows.length} {T.rows}</span>
               <span className="mute">{open === r.id ? "▲" : "▼"}</span>
             </button>
-            <div className="rd-totals">
-              {Object.entries(r.totals).filter(([, v]) => v != null).map(([k, v]) => (
-                <span key={k}><small>{k}</small><b>{fmt(v)}</b></span>
-              ))}
-            </div>
+            <Totals r={r} />
             {open === r.id && (
               <div className="rd-body">
                 <div className="rd-scroll">

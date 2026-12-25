@@ -437,11 +437,12 @@ async def t_save_report_data(ctx: Ctx, a: dict):
         e = await _emp(emp_id)
         dep_id = e.department_id
     async with session() as db:
-        if ctx.chat_id and ctx.reply_to:
-            old = (await db.execute(select(ReportData).where(
-                ReportData.tg_chat_id == ctx.chat_id, ReportData.tg_message_id == ctx.reply_to))).scalars().first()
-            if old:
-                await db.delete(old)
+        # bitta hisobotning takror yoki tuzatilgan nusxasi (guruhga ham, lichkaga ham tashlangan) - oxirgisi qoladi
+        olds = (await db.execute(select(ReportData).where(ReportData.for_date == d, or_(
+            (ReportData.tg_chat_id == ctx.chat_id) & (ReportData.tg_message_id == ctx.reply_to),
+            (ReportData.title == a["title"][:300]) & (ReportData.employee_id == emp_id))))).scalars().all()
+        for old in olds:
+            await db.delete(old)
         r = ReportData(for_date=d, kind=a["kind"], title=a["title"][:300], employee_id=emp_id, department_id=dep_id,
                        tg_chat_id=ctx.chat_id, tg_message_id=ctx.reply_to,
                        columns=json.dumps(a.get("columns") or [], ensure_ascii=False),
@@ -452,7 +453,8 @@ async def t_save_report_data(ctx: Ctx, a: dict):
         await db.flush()
         rid = r.id
     from app.services import report_notify
-    report_notify.queue(emp_id, title=a["title"], totals=a.get("totals"), check=a.get("check_note"), kind=a["kind"])
+    report_notify.queue(emp_id, title=a["title"], totals=a.get("totals"), check=a.get("check_note"), kind=a["kind"],
+                        columns=a.get("columns"))
     return {"ok": True, "report_data_id": rid, "rows_saved": len(rows),
             "note": "Rahbarlarga (Asadbek aka, Xurshid aka, Rashid aka) shaxsiy chatda jamlangan xulosa avtomatik boradi - "
                     "ularga alohida yozmang."}

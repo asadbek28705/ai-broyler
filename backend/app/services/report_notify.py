@@ -52,10 +52,12 @@ def has_issue(note: str | None) -> bool:
 
 
 def queue(employee_id: int | None, *, title: str, totals: dict | None = None, check: str | None = None,
-          kind: str = "hisobot") -> None:
+          kind: str = "hisobot", columns: list | None = None) -> None:
     """Hisobot qabul qilinganda chaqiriladi (agent vositalari ichidan)."""
     key = employee_id or 0
-    _items.setdefault(key, []).append({"title": title, "totals": totals or {}, "check": check, "kind": kind})
+    items = _items.setdefault(key, [])
+    items[:] = [i for i in items if i["title"] != title]   # tuzatilgan nusxa eskisining o'rnini oladi
+    items.append({"title": title, "totals": totals or {}, "check": check, "kind": kind, "columns": columns or []})
     old = _timers.get(key)
     if old and not old.done():
         old.cancel()
@@ -90,8 +92,13 @@ def build_text(emp: Employee | None, dept: str | None, items: list[dict]) -> str
     for i, it in enumerate(items, 1):
         lines.append(f"<b>{i}. {esc(uz_latin(it['title']))}</b>")
         tot = [(k, v) for k, v in (it.get("totals") or {}).items() if v is not None]
-        for k, v in tot[:6]:
-            lines.append(f"   • {esc(uz_latin(str(k)))}: <b>{_num(v)}</b>")
+        for k, v in tot[:8]:
+            if isinstance(v, list):   # ustunlar bo'yicha jami - ustun nomi bilan
+                heads = (it.get("columns") or [])[-len(v):] if it.get("columns") else [f"{j + 1}" for j in range(len(v))]
+                pairs = [f"{uz_latin(str(h))}: {_num(x)}" for h, x in zip(heads, v) if x not in (None, 0)]
+                lines.append(f"   • <b>{esc(uz_latin(str(k)))}</b> — " + esc("; ".join(pairs[:8])))
+            else:
+                lines.append(f"   • {esc(uz_latin(str(k)))}: <b>{_num(v)}</b>")
         lines.append("")
     if issues:
         lines.append("⚠️ <b>Kamchilik va nomuvofiqliklar:</b>")
