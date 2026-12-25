@@ -300,3 +300,7 @@ table.people td { vertical-align: middle; }
 .main .o3 { height: calc(100vh - 120px); }
 @media (max-width: 860px) { .main .o3 { height: calc(100svh - 100px); } }
 .o3 { color: var(--ink); }
+/* iPhone: ekran tepasidagi kesik (notch) va pastki chiziq uchun joy */
+.top { padding-top: max(10px, env(safe-area-inset-top)); }
+.side { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+.content { padding-bottom: max(28px, env(safe-area-inset-bottom)); }
