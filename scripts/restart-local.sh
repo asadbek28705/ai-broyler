@@ -1,4 +1,9 @@
 #!/bin/bash
+if [ -f "$(dirname "$0")/../data/KOCHIRILDI" ] && [ "${MAJBURIY:-}" != "1" ]; then
+  echo "Agent serverga ko'chirilgan - noutbukda yoqilmaydi (bitta Telegram akkaunt ikki joyda ishlamasin)."
+  echo "Baribir yoqish kerak bo'lsa: MAJBURIY=1 $0"
+  exit 1
+fi
 # Lokal serverni xavfsiz qayta ishga tushirish: eski nusxa to'liq to'xtaguncha kutiladi
 # (bitta Telegram sessiyasidan ikki dastur foydalansa, Telegram sessiyani bekor qilishi mumkin).
 cd "$(dirname "$0")/../backend"
