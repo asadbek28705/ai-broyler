@@ -258,3 +258,11 @@ def test_report_digest_array_totals():
               "totals": {"JAMI": [92559.5, 21637.4, 21137.2, 93059.7]}}]
     t = build_text(None, None, items)
     assert "Kun boshiga kg: 92 559,5" in t and "Kun oxiriga kg: 93 059,7" in t
+
+
+def test_ack_detection():
+    from app.router import is_ack
+    for t in ["Xo'p", "ХОП", "rahmat!", "ok 👍", "Тушундим", "хоп рахмат"]:
+        assert is_ack(t), t
+    for t in ["Xo'p, lekin ertaga 3 tonna kam keladi", "nechta?", "", "hisobotni yubordim"]:
+        assert not is_ack(t), t

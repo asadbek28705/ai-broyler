@@ -215,6 +215,7 @@ async def _run(trigger: str, ctx: Ctx, role: str) -> list[str]:
     step = 0
     while step < MAX_STEPS:
         step += 1
+        _mark_cache(messages)
         try:
             resp = await client().beta.messages.create(
                 model=s.llm_model,
@@ -301,6 +302,20 @@ def _describe(name: str, args: dict) -> str:
     if "amount" in args:
         detail = f"{args['amount']:,.0f} so'm".replace(",", " ") + (f" - {detail}" if detail else "")
     return f"{verb}: {str(detail)[:160]}" if detail else verb
+
+
+def _mark_cache(messages: list[dict]) -> None:
+    """Suhbatning oxirgi blokini kesh nuqtasi qiladi: keyingi qadamlarda butun oldingi qism keshdan o'qiladi
+    (10 baravar arzon). Kesh nuqtasi bittadan oshmasligi uchun eskisi olib tashlanadi."""
+    for m in messages:
+        c = m.get("content")
+        if isinstance(c, list):
+            for b in c:
+                if isinstance(b, dict):
+                    b.pop("cache_control", None)
+    last = messages[-1].get("content") if messages else None
+    if isinstance(last, list) and last and isinstance(last[-1], dict):
+        last[-1]["cache_control"] = {"type": "ephemeral"}
 
 
 async def _retry_later(delay: int, trigger: str, ctx: Ctx, role: str) -> None:

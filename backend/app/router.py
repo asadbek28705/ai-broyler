@@ -93,6 +93,10 @@ async def handle(inc: Incoming) -> None:
 
     if not _should_think(inc, chat, emp, closed, replied_to_agent):
         return
+    if emp and not emp.is_director and is_ack(inc.text) and not inc.media_path:
+        # "xo'p", "rahmat", "ok" - AI chaqirilmaydi (tejash): javob qayd etildi, topshiriq qabul qilindi deb belgilanadi
+        await _note_ack(emp, closed or ([replied_to_agent] if replied_to_agent else []), inc.text)
+        return
 
     trigger = [f"Yangi xabar ({'shaxsiy' if inc.is_private else 'guruh'}) "
                f"{(emp.full_name if emp else inc.sender_name) or ''} dan:"]
@@ -125,6 +129,30 @@ async def handle(inc: Incoming) -> None:
             await agent.run("\n".join(trigger), ctx, role=role)
         except Exception:  # noqa: BLE001
             log.exception("agent xato")
+
+
+_ACK = {"xop", "xo'p", "hop", "ho'p", "хоп", "хўп", "ok", "okay", "ок", "ха", "ha", "хо", "rahmat", "raxmat", "рахмат",
+        "раҳмат", "spasibo", "спасибо", "tushundim", "тушундим", "тушунарли", "tushunarli", "boldi", "бўлди", "болди",
+        "mayli", "майли", "albatta", "албатта", "👍", "✅", "👌", "🙏", "+", "ок рахмат", "хоп рахмат", "xop rahmat"}
+
+
+def is_ack(text: str | None) -> bool:
+    import re as _re
+    t = _re.sub(r"[!.,)(\s]+", " ", (text or "").lower()).strip()
+    return bool(t) and len(t) <= 22 and (t in _ACK or all(w in _ACK for w in t.split()))
+
+
+async def _note_ack(emp, refs, text: str | None) -> None:
+    from app.models import Task, TaskUpdate
+    async with session() as db:
+        for om in refs:
+            if om and om.ref_type == "task" and om.ref_id:
+                t = await db.get(Task, om.ref_id)
+                if t and t.status == "open":
+                    t.status = "in_progress"
+                    t.last_update = f"Qabul qildi: \"{(text or '').strip()[:40]}\""
+                    db.add(TaskUpdate(task_id=t.id, author_id=emp.id, text=t.last_update))
+    log.info("Qisqa tasdiq (AI'siz): %s — %s", emp.full_name, (text or "").strip()[:30])
 
 
 def _should_think(inc: Incoming, chat: Chat, emp, closed, replied_to_agent) -> bool:
