@@ -84,6 +84,8 @@ async def t_reply(ctx: Ctx, a: dict):
     if om.via == "failed":
         return {"ok": False, "error": "Xabar YETKAZILMADI (Telegram xatosi). Yetkazildi deb aytmang."}
     ctx.sent.append(a["text"])
+    if om.via == "queued":
+        return {"ok": True, "queued": True, "note": "Tungi tinch vaqt (00:00-08:00): xabar ertalab 08:00 da yuboriladi."}
     return {"ok": True}
 
 
@@ -110,6 +112,8 @@ async def t_send(ctx: Ctx, a: dict):
         if not om or om.via == "failed":
             return {"ok": False, "error": f"{emp.full_name}ga xabar YETKAZILMADI. Yetkazildi deb aytmang."}
         ctx.sent.append(text)
+        if om.via == "queued":
+            return {"ok": True, "queued": True, "note": "Tungi tinch vaqt (00:00-08:00): xabar ertalab 08:00 da yuboriladi."}
         return {"ok": True, "outbound_id": om.id}
     chat_id = a.get("tg_chat_id")
     if a.get("client_id"):
@@ -126,6 +130,8 @@ async def t_send(ctx: Ctx, a: dict):
         return {"ok": False, "error": "Xabar YETKAZILMADI (bunday guruh yo'q yoki agent a'zo emas). "
                                       "Yetkazildi deb aytmang, boshliqqa rostini ayting."}
     ctx.sent.append(text)
+    if om.via == "queued":
+        return {"ok": True, "queued": True, "note": "Tungi tinch vaqt (00:00-08:00): xabar ertalab 08:00 da yuboriladi."}
     return {"ok": True, "outbound_id": om.id}
 
 

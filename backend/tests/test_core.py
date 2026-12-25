@@ -216,3 +216,30 @@ def test_report_issue_negations():
     from app.services.report_notify import has_issue
     assert not has_issue("Tekshirildi, farq yo'q, xato topilmadi")
     assert has_issue("Ravshan Chust: farq 400 so'm")
+
+
+async def test_quiet_hours_queue(monkeypatch):
+    from datetime import datetime
+
+    from app.services import quiet
+    from app.telegram import messenger
+    monkeypatch.setattr(quiet, "is_quiet", lambda t=None: True)
+    om = await messenger.send(-100123, "eslatma", kind="followup")
+    assert om.via == "queued"
+    assert len(quiet._load()) == 1
+    # shaxsiy chatda yozgan odamga javob darhol ketadi (navbatga tushmaydi)
+    om2 = await messenger.send(555, "javob", kind="chat")
+    assert om2.via != "queued"
+    assert len(quiet._load()) == 1
+
+
+def test_quiet_window_logic():
+    from datetime import datetime
+
+    from app.services.quiet import in_window
+    a, b = 0, 8 * 60
+    assert in_window(datetime(2026, 12, 25, 1, 30), a, b)
+    assert in_window(datetime(2026, 12, 25, 0, 0), a, b)
+    assert not in_window(datetime(2026, 12, 25, 8, 0), a, b)
+    assert not in_window(datetime(2026, 12, 25, 23, 59), a, b)
+    assert in_window(datetime(2026, 12, 25, 23, 30), 22 * 60, 7 * 60)   # yarim tundan o'tadigan oraliq

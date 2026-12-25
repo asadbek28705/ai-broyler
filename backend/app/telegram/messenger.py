@@ -86,14 +86,24 @@ async def send(
     prefer: str = "userbot",
     agent: str | None = None,
     sign: bool | None = None,
+    _from_queue: bool = False,
 ) -> OutboundMessage:
     """Xabar yuboradi va (kerak bo'lsa) javobni nazorat qilish uchun bazaga yozadi.
 
     Xabar qaysi agent nomidan ketayotgani boshiga qo'shiladi ("🧮 Buxgalter").
     """
     from app.brain.roles import current_role, signature
+    from app.services import quiet
 
     agent = agent or current_role.get()
+    if not _from_queue and quiet.is_quiet() and not quiet.allowed(chat_id, kind) and not file:
+        # tungi tinch vaqt: hech kim bezovta qilinmaydi - ertalab yuboriladi
+        quiet.enqueue(chat_id, text, {
+            "employee_id": employee_id, "kind": kind, "ref_type": ref_type, "ref_id": ref_id,
+            "requires_reply": requires_reply, "reply_to": reply_to, "prefer": prefer, "agent": agent, "sign": sign,
+            "buttons": [[{"text": b.text, "data": b.data} for b in row] for row in buttons] if buttons else None})
+        return OutboundMessage(tg_chat_id=chat_id, employee_id=employee_id, kind=kind, text=text, via="queued",
+                               requires_reply=False, resolved=True)
     if sign if sign is not None else settings().sign_messages:
         text = f"{signature(agent)}\n{text}"
     via, msg_id, errors = None, None, []

@@ -82,3 +82,6 @@ onboarding:
   call_person_after_min: 5     # o'sha odamga qo'ng'iroq (erkin suhbat)
   call_bosses_after_min: 240    # katta boshliqlarga Telegram qo'ng'irog'i + xabar
   call_hours: "08:00-20:00"    # qo'ng'iroq faqat shu vaqt oralig'ida
+
+# Tungi tinch vaqt: hech kimga xabar ketmaydi, navbatdagilar ertalab yuboriladi
+quiet_hours: "00:00-08:00"

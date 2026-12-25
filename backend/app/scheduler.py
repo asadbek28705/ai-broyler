@@ -138,14 +138,16 @@ async def close_finished_meetings() -> None:
 def build() -> AsyncIOScheduler:
     s = settings()
     sch = AsyncIOScheduler(timezone=s.timezone)
-    sch.add_job(run_followups, "interval", minutes=1, id="followup", max_instances=1, coalesce=True)
-    sch.add_job(onboarding_silence, "interval", minutes=5, id="onboarding_silence", max_instances=1, coalesce=True)
-    sch.add_job(orders_and_stock, "interval", minutes=5, id="orders", max_instances=1, coalesce=True)
+    from app.services import quiet
+    sch.add_job(quiet.guard(run_followups), "interval", minutes=1, id="followup", max_instances=1, coalesce=True)
+    sch.add_job(quiet.guard(onboarding_silence), "interval", minutes=5, id="onboarding_silence", max_instances=1, coalesce=True)
+    sch.add_job(quiet.guard(orders_and_stock), "interval", minutes=5, id="orders", max_instances=1, coalesce=True)
+    sch.add_job(quiet.flush, "interval", minutes=2, id="quiet_flush", max_instances=1, coalesce=True)
     h0, m0 = map(int, s.work_start.split(":"))
     late = h0 * 60 + m0 + 15
     sch.add_job(late_arrivals, "cron", day_of_week="mon-sat", hour=late // 60, minute=late % 60, id="late")
     sch.add_job(weekly_excel, "cron", day_of_week="mon", hour=9, minute=0, id="weekly_excel")
-    sch.add_job(as_role("kuzatuvchi")(vision_events.check_long_absences), "interval", minutes=5, id="absences",
+    sch.add_job(quiet.guard(as_role("kuzatuvchi")(vision_events.check_long_absences)), "interval", minutes=5, id="absences",
                 max_instances=1)
     sch.add_job(close_finished_meetings, "interval", minutes=10, id="meetings_close", max_instances=1)
     hh, mm = s.daily_summary_time.split(":")
