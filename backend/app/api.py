@@ -489,6 +489,15 @@ if (SPA_DIR / "assets").exists():
 async def spa(path: str):
     if path.startswith("api/"):
         raise HTTPException(404)
+    if path:
+        # public/ fayllari (manifest, service worker, ikonkalar) - faqat dist ichidan
+        f = (SPA_DIR / path).resolve()
+        if f.is_file() and f.is_relative_to(SPA_DIR.resolve()) and f.name != "index.html":
+            no_cache = f.name in ("sw.js", "manifest.webmanifest")
+            if f.suffix == ".apk":
+                return FileResponse(f, media_type="application/vnd.android.package-archive",
+                                    filename="Chorkesar-AI.apk", headers={"Cache-Control": "no-cache"})
+            return FileResponse(f, headers={"Cache-Control": "no-cache"} if no_cache else None)
     index = SPA_DIR / "index.html"
     if not index.exists():
         return HTMLResponse("<p>Frontend yig'ilmagan: <code>cd frontend && npm run build</code></p>", status_code=503)

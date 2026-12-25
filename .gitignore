@@ -12,3 +12,4 @@ node_modules/
 frontend/dist/
 *.log
 backups/
+frontend/public/chorkesar-ai.apk
