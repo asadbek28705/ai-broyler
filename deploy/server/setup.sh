@@ -18,7 +18,9 @@ sudo -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname='agent'" | gr
 # Python 3.12 (uv orqali - tizim python versiyasidan qat'i nazar)
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
 cd "$APP"
+export UV_PYTHON_INSTALL_DIR=/opt/uv-python
 [ -d .venv ] || uv venv --python 3.12 .venv
+chmod -R a+rX /opt/uv-python
 uv pip install --python .venv/bin/python -r backend/requirements.txt -r backend/requirements-voice.txt
 chown -R agent:agent "$APP"
 chmod 600 "$APP/.env"
