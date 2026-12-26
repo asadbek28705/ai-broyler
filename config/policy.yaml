@@ -75,7 +75,7 @@ scales:
 
 # Agentni o'rgatish suhbati: bo'lim boshlig'i javob bermasa
 onboarding:
-  calls_enabled: false        # qo'ng'iroqlar vaqtincha o'chirilgan (faqat yozma xabar)
+  calls_enabled: true         # qo'ng'iroqlar yoqilgan (26.12.2026, Asadbek aka)
   # TEST REJIMI: 5 daqiqa javob bo'lmasa - o'sha odamning o'ziga jonli qo'ng'iroq;
   # 15 daqiqada ham javob yo'q - katta boshliqlarga qo'ng'iroq. Haqiqiy ishda: [30, 60], call_person 90, bosses 120
   remind_after_min: [30, 120]   # yozma eslatmalar (qo'ng'iroqlar o'chirilgan)         # Telegramdagi eslatmalar (daqiqa)

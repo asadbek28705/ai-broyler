@@ -370,6 +370,27 @@ async def _call_targets(username: str | None) -> list[tuple[str, int]]:
     return [(address(d), d.tg_user_id) for d in dirs if d.tg_user_id]
 
 
+class SayCallIn(BaseModel):
+    username: str
+    text: str
+    voice: str = "uz"
+
+
+@router.post("/telegram/say-call")
+async def say_call(p: SayCallIn):
+    """Berilgan matnni ovozga aylantirib, odamga qo'ng'iroq qilib aytadi (rahbar so'ragan hisobot)."""
+    from app.calls.voice import tts, voice
+    if clients.userbot is None:
+        raise HTTPException(400, "Telegram akkaunt ulanmagan")
+    targets = await _call_targets(p.username)
+    out = []
+    for name, uid in targets:
+        audio = await tts(p.text, p.voice)
+        r = await voice.say_and_wait(uid, audio, ring_timeout=45)
+        out.append({"to": name, "status": r.status, "detail": r.detail})
+    return {"calls": out}
+
+
 class LiveCallIn(BaseModel):
     username: str | None = None   # bo'sh bo'lsa - direktor
     voice: str = "uz"
