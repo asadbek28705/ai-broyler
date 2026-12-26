@@ -12,7 +12,7 @@ COMMON = ["reply", "send_message", "save_report_data", "get_report_data", "find_
           "remember", "recall", "delegate",
           # agentni o'rgatish va guruhlarni yoqish (katta boshliq buyrug'i bilan)
           "find_group_member", "register_department_head", "start_onboarding", "save_onboarding_answer",
-          "set_onboarding_review", "finish_onboarding", "list_pending_groups", "enable_group", "call_employee", "register_employee"]
+          "set_onboarding_review", "finish_onboarding", "list_pending_groups", "enable_group", "call_employee", "call_with_message", "register_employee"]
 
 ROLES: dict[str, dict] = {
     "nazoratchi": {

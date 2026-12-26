@@ -963,9 +963,39 @@ _call_queue: list = []
 _call_pending: dict[int, float] = {}   # employee_id -> navbatga qo'yilgan/qilingan vaqt (takrorlamaslik)
 
 
+@tool("call_with_message",
+      "Odamga qo'ng'iroq qilib, tayyor matnni OVOZ bilan aytib berish (masalan rahbar 'menga tel qilib hisobot ber' "
+      "desa - hisobotni qisqa, aniq raqamlar bilan, o'zbek lotinida yozing; 150-200 so'z). FAQAT rahbar shu xabarda "
+      "aniq so'raganda.",
+      {"employee_id": {"type": "integer"}, "text": {"type": "string"}}, ["employee_id", "text"])
+async def t_call_with_message(ctx: Ctx, a: dict):
+    import asyncio
+    if not (ctx.sender and ctx.sender.is_director):
+        return {"error": "Qo'ng'iroq faqat rahbar so'raganda qilinadi."}
+    emp = await _emp(a["employee_id"])
+    if not emp.tg_user_id:
+        return {"error": f"{emp.full_name}ning Telegrami ma'lum emas"}
+    report_to = ctx.chat_id
+
+    async def run():
+        from app.calls.voice import tts, voice
+        from app.telegram.messenger import send
+        try:
+            audio = await tts(a["text"], "uz")
+            r = await voice.say_and_wait(emp.tg_user_id, audio, ring_timeout=45)
+            msg = f"📞 {emp.full_name}ga qo'ng'iroq: {'aytildi' if r.status == 'answered' else r.status}."
+        except Exception as e:  # noqa: BLE001
+            msg = f"📞 {emp.full_name}ga qo'ng'iroq bo'lmadi: {e}"
+        if report_to and report_to != emp.tg_user_id:
+            await send(report_to, msg, agent="nazoratchi")
+    asyncio.get_running_loop().create_task(run())
+    return {"ok": True, "status": f"{emp.full_name}ga qo'ng'iroq qilinmoqda"}
+
+
 @tool("call_employee",
       "Xodimga Telegram orqali OVOZLI qo'ng'iroq qilib, jonli suhbatlashish (siz ovoz bilan gaplashasiz, u javob "
-      "beradi, suhbat yozib olinadi). Katta boshliq buyrug'i bilan yoki javob bermayotgan odamga. Bir nechta odamga "
+      "beradi, suhbat yozib olinadi). FAQAT rahbar (Asadbek aka, Xurshid aka, Rashid aka) shu xabarda aniq "
+      "'qo'ng'iroq qil' deb so'raganda. O'zingizdan hech qachon qo'ng'iroq qilmang. Bir nechta odamga "
       "qo'ng'iroq navbat bilan, bittadan bo'ladi. purpose - nega qo'ng'iroq qilinyapti (masalan, '20:00 dagi "
       "yig'ilishga qatnashishini tasdiqlatish').",
       {"employee_id": {"type": "integer"}, "purpose": {"type": "string"}}, ["employee_id", "purpose"])
@@ -974,10 +1004,8 @@ async def t_call_employee(ctx: Ctx, a: dict):
     import logging
     if ctx.voice:
         return {"error": "Hozir qo'ng'iroqdasiz - keyin qiling"}
-    from app.config import policy
-    if not policy().get("onboarding", {}).get("calls_enabled", True):
-        return {"error": "Qo'ng'iroqlar vaqtincha o'chirilgan (rahbariyat qarori). Qo'ng'iroq qilmang - yozma "
-                         "xabar yuboring va buni so'raganga ochiq ayting."}
+    if not (ctx.sender and ctx.sender.is_director):
+        return {"error": "Qo'ng'iroq faqat rahbar so'raganda qilinadi. Qo'ng'iroq qilmang - yozma xabar yuboring."}
     emp = await _emp(a["employee_id"])
     if not emp.tg_user_id:
         return {"error": f"{emp.full_name}ning Telegrami ma'lum emas"}
